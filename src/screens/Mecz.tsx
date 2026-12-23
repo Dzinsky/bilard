@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { act, breakerNow, dependents, elapsed, freeTable, isLive, leaderToWin, shotLeft, stageLabel, timeUp } from '../logic'
+import { act, breakerNow, dependents, elapsed, homeTable, isLive, leaderToWin, shotLeft, stageLabel, tableFor, timeUp } from '../logic'
 import { beep, unlockSound } from '../sound'
 import { removeMatches, tMatches, updateMatch, useData } from '../store'
 import type { Id, Match, Side } from '../types'
@@ -62,7 +62,9 @@ function Board({ m }: { m: Match }) {
   const left = m.limitMin * 60_000 - played
   const running = m.runningSince !== null
   const locked = dependents(m, all).some((x) => m.stage === 'group' || x.startedAt !== null)
-  const free = m.tournamentId ? freeTable(d.tournaments[m.tournamentId], all) : null
+  const free = m.tournamentId ? tableFor(d.tournaments[m.tournamentId], all, m) : null
+  const home = m.tournamentId && m.stage === 'group' ? homeTable(d.tournaments[m.tournamentId], m.group) : null
+  const offHome = home && free && home !== free ? home : null
   const busy = !live && !done && m.players.find((p) => p && all.some((x) => isLive(x) && x.players.includes(p)))
 
   return (
@@ -131,6 +133,7 @@ function Board({ m }: { m: Match }) {
               </div>
               {busy && <p className="warn">{nameOf(d, busy)} gra teraz inny mecz.</p>}
               {m.tournamentId && !free && <p className="warn">Wszystkie stoły są zajęte.</p>}
+              {!busy && offHome && <p className="warn">Stół {offHome} tej grupy jest zajęty.</p>}
               <button type="button" className="primary wide big" disabled={!!busy}
                 onClick={() => set((x) => startMatch(d, x, all, Date.now()))}>
                 Rozpocznij mecz{free ? ` na stole ${free}` : ''}

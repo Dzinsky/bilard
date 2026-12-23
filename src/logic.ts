@@ -322,10 +322,43 @@ export function queue(ms: Match[]): { m: Match; ready: boolean }[] {
     .sort((a, b) => Number(b.ready) - Number(a.ready) || a.m.order - b.m.order)
 }
 
-export function freeTable(t: Tournament, ms: Match[]): number | null {
+/** Stół grupy: A gra na 1, B na 2 itd. null, gdy stołów jest mniej niż grup. */
+export const homeTable = (t: Tournament, group: number): number | null => (t.tables >= t.groups.length ? group + 1 : null)
+
+function freeTables(t: Tournament, ms: Match[]): number[] {
   const used = new Set(ms.filter(isLive).map((m) => m.table))
-  for (let i = 1; i <= t.tables; i++) if (!used.has(i)) return i
-  return null
+  return Array.from({ length: t.tables }, (_, i) => i + 1).filter((n) => !used.has(n))
+}
+
+/**
+ * Kto ma teraz podejść i do którego stołu. Każda grupa gra na swoim stole;
+ * gdy nie ma już czekających meczów, jej stół dostaje grupa, której zostało ich najwięcej.
+ */
+export function nextUp(t: Tournament, ms: Match[]): { m: Match; table: number }[] {
+  const out: { m: Match; table: number }[] = []
+  const busy = new Set<Id>()
+  let waiting = queue(ms).filter((x) => x.ready).map((x) => x.m)
+  const left = (g: number) => ms.filter((m) => m.stage === 'group' && m.group === g && m.winner === null).length
+  const take = (table: number, ok: (m: Match) => boolean) => {
+    const m = waiting.find((x) => ok(x) && !x.players.some((p) => busy.has(p!)))
+    if (!m) return
+    m.players.forEach((p) => busy.add(p!))
+    waiting = waiting.filter((x) => x !== m)
+    out.push({ m, table })
+  }
+  const owner = (table: number) => t.groups.findIndex((_, g) => homeTable(t, g) === table
+    && ms.some((m) => m.stage === 'group' && m.group === g && m.winner === null && !isLive(m)))
+  const free = freeTables(t, ms)
+  for (const n of free) if (owner(n) >= 0) take(n, (m) => m.stage === 'group' && m.group === owner(n))
+  waiting = waiting.sort((x, y) => (x.stage === 'group' && y.stage === 'group' ? left(y.group) - left(x.group) : 0) || x.order - y.order)
+  for (const n of free) if (owner(n) < 0) take(n, () => true)
+  return out.sort((x, y) => x.table - y.table)
+}
+
+/** Stół dla meczu, który ktoś chce zacząć: podpowiedziany, potem stół grupy, potem dowolny wolny. */
+export function tableFor(t: Tournament, ms: Match[], m: Match): number | null {
+  const free = freeTables(t, ms), home = m.stage === 'group' ? homeTable(t, m.group) : null
+  return nextUp(t, ms).find((x) => x.m.id === m.id)?.table ?? (home && free.includes(home) ? home : free[0] ?? null)
 }
 
 /** Miejsca po zakończonym turnieju. Remisy dostają to samo miejsce (np. dwa razy 5.). */

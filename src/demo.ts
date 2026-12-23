@@ -16,7 +16,7 @@ export function demo(d: Data): Data {
 
   const play = (m: Match, at: number): Match => {
     const [a, b] = m.players.map((p) => skill.get(p!)!)
-    m = act.start(m, at, 1 + (m.order % 4))
+    m = act.start(m, at, 1 + (m.stage === 'group' ? m.group : m.slot))
     let now = at
     while (Math.max(...m.score) < m.raceTo) {
       now += (4 + rnd() * 6) * 60_000
@@ -47,7 +47,7 @@ export function demo(d: Data): Data {
     if (week) ms = playAll([...ms, ...bracketMatches(t, koPositions(t, ms), d.settings, ms.length)], at + 4 * 3_600_000)
     else {
       const live = ms.find((m) => m.winner === null)!
-      const started = act.start(live, Date.now() - 14 * 60_000, 1)
+      const started = act.start(live, Date.now() - 14 * 60_000, live.group + 1)
       ms = ms.map((m) => (m === live ? act.frame(started, 0, Date.now() - 6 * 60_000) : m))
     }
     for (const m of ms) matches[m.id] = m

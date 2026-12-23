@@ -124,6 +124,47 @@ describe('drabinka', () => {
   })
 })
 
+describe('stoły', () => {
+  const t = T({ tables: 4, groups: ['a', 'b', 'c', 'd'].map((g) => [1, 2, 3, 4].map((i) => g + i)) })
+  const start = (ms: Match[]) => {
+    const up = L.nextUp(t, ms)
+    return ms.map((m) => { const u = up.find((x) => x.m === m); return u ? L.act.start(m, 0, u.table) : m })
+  }
+  it('każda grupa ma swój stół', () => {
+    const ms = L.groupMatches(t, S)
+    expect(L.nextUp(t, ms).map((x) => [x.table, x.m.group])).toEqual([[1, 0], [2, 1], [3, 2], [4, 3]])
+    const live = start(ms)
+    expect(L.nextUp(t, live)).toEqual([])
+    // Grupa B kończy pierwszy mecz: na stół 2 idzie znowu grupa B
+    const next = live.map((m) => (L.isLive(m) && m.group === 1 ? win(m, 0) : m))
+    expect(L.nextUp(t, next).map((x) => [x.table, x.m.group])).toEqual([[2, 1]])
+  })
+  it('stół grupy, która skończyła, bierze ta z największą liczbą meczów, z wolnymi graczami', () => {
+    let n = 0
+    const ms = start(L.groupMatches(t, S).map((m) => (m.group === 0 || (m.group === 1 && n++ < 2) ? win(m, 0) : m)))
+    // A skończyła, więc B, C i D grają u siebie, a stół 1 bierze C (najwięcej meczów, najwcześniejsza)
+    expect(ms.filter(L.isLive).map((m) => [m.table, m.group]).sort()).toEqual([[1, 2], [2, 1], [3, 2], [4, 3]])
+    const playing = ms.filter(L.isLive).flatMap((m) => m.players)
+    expect(new Set(playing).size).toBe(playing.length)
+  })
+  it('cały turniej da się rozegrać z samych podpowiedzi, przy każdej liczbie stołów i graczy', () => {
+    for (let n = L.MIN_PLAYERS; n <= L.MAX_PLAYERS; n++) for (const tables of [1, 2, 3, 4, 5]) {
+      const x = T({ tables, groups: L.drawGroups(ids(n), L.groupCount(n)) })
+      let ms = L.groupMatches(x, S)
+      for (let i = 0; L.status(x, ms) !== 'done'; i++) {
+        expect(i).toBeLessThan(200)
+        if (L.status(x, ms) === 'draw') ms = [...ms, ...L.bracketMatches(x, L.koPositions(x, ms), S, ms.length)]
+        for (const u of L.nextUp(x, ms)) ms = ms.map((m) => (m === u.m ? L.act.start(m, 0, u.table) : m))
+        const live = ms.filter(L.isLive)
+        expect(new Set(live.map((m) => m.table)).size).toBe(live.length)
+        expect(live.length).toBeGreaterThan(0)
+        const end = live[i % live.length]
+        ms = L.propagate(ms.map((m) => (m === end ? win(m, 0) : m)))
+      }
+    }
+  })
+})
+
 describe('mecz', () => {
   const m0 = () => L.act.start(L.newMatch({ seasonId: 's', game: '9-ball', raceTo: 3, limitMin: 10, stage: 'friendly', players: ['a', 'b'] }, S), 0, 1)
   it('do X wygranych, cofanie i blokada po końcu', () => {

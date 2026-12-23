@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Data, Id, Match } from './types'
-import { act, freeTable, isLive, stageLabel } from './logic'
+import { act, isLive, stageLabel, tableFor } from './logic'
 
 export const go = (path: string) => { location.hash = path }
 
@@ -118,4 +118,4 @@ export function MatchRow({ d, m, all, note, dim, showStage = true }: { d: Data; 
 }
 
 export const startMatch = (d: Data, m: Match, ms: Match[], now: number, table?: number | null) =>
-  act.start(m, now, table !== undefined ? table : m.tournamentId ? freeTable(d.tournaments[m.tournamentId], ms) : null)
+  act.start(m, now, table !== undefined ? table : m.tournamentId ? tableFor(d.tournaments[m.tournamentId], ms, m) : null)

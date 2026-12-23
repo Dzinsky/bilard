@@ -20,4 +20,5 @@ Każdy push na `main` publikuje aplikację na GitHub Pages (`.github/workflows/p
 
 Zasady (`src/logic.ts`): po upływie czasu wygrywa prowadzący, a przy remisie rozstrzyga następna partia.
 Domyślnie: 4 stoły, 8- i 10-ball do 3, 9-ball do 4. Z grupy wychodzą 2 osoby, na krzyż (A1–B2, B1–A2, C1–D2, D1–C2).
+Każda grupa gra na swoim stole (A na 1, B na 2…). Gdy skończy, jej stół dostaje grupa z największą liczbą meczów.
 O kolejności w grupie decydują: wygrane mecze, bilans partii, mecz bezpośredni.

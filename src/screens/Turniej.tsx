@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { bracketMatches, freeTable, groupLetter, isLive, koPositions, placements, pointsFor, queue, roundName, standings, status } from '../logic'
+import { bracketMatches, groupLetter, homeTable, isLive, koPositions, nextUp, placements, pointsFor, queue, roundName, standings, status } from '../logic'
 import { addMatches, removeMatches, removeTournament, tMatches, useData } from '../store'
 import type { Id, Match, Tournament } from '../types'
 import { ConfirmButton, dateLabel, go, Header, MatchRow, nameOf, signed, Tabs } from '../ui'
@@ -51,23 +51,14 @@ export function LiveFriendlies() {
 
 function Queue({ t, ms }: { t: Tournament; ms: Match[] }) {
   const d = useData()
-  const live = ms.filter(isLive), q = queue(ms)
+  const live = ms.filter(isLive).sort((a, b) => (a.table ?? 99) - (b.table ?? 99)), q = queue(ms)
   const done = ms.filter((m) => m.winner !== null && !m.bye).sort((a, b) => b.endedAt! - a.endedAt!)
-  const free = Math.max(0, t.tables - live.length)
-  const now = q.filter((x) => x.ready), later = q.filter((x) => !x.ready && x.m.players.every(Boolean))
-  // Na wolne stoły tylko mecze, w których nikt się nie powtarza.
-  const next: Match[] = [], used = new Set<Id>()
-  for (const { m } of now) {
-    if (next.length >= free) break
-    if (m.players.some((p) => used.has(p!))) continue
-    m.players.forEach((p) => used.add(p!))
-    next.push(m)
-  }
-  const wait = [...now.map((x) => x.m).filter((m) => !next.includes(m)), ...later.map((x) => x.m)].sort((a, b) => a.order - b.order)
+  const next = nextUp(t, ms), called = new Set(next.map((x) => x.m.id))
+  const wait = q.map((x) => x.m).filter((m) => !called.has(m.id) && m.players.every(Boolean)).sort((a, b) => a.order - b.order)
   return (
     <>
       {live.length > 0 && <section><h2>Teraz grają</h2>{live.map((m) => <MatchRow key={m.id} d={d} m={m} all={ms} />)}</section>}
-      {next.length > 0 && <section><h2>Do stołu</h2>{next.map((m, i) => <MatchRow key={m.id} d={d} m={m} all={ms} note={i === 0 && freeTable(t, ms) ? `wolny stół ${freeTable(t, ms)}` : undefined} />)}</section>}
+      {next.length > 0 && <section><h2>Do stołu</h2>{next.map(({ m, table }) => <MatchRow key={m.id} d={d} m={m} all={ms} note={`stół ${table}`} />)}</section>}
       {wait.length > 0 && <section><h2>W kolejce</h2>{wait.map((m) => <MatchRow key={m.id} d={d} m={m} all={ms} dim />)}</section>}
       {done.length > 0 && <section><h2>Rozegrane</h2>{done.map((m) => <MatchRow key={m.id} d={d} m={m} all={ms} />)}</section>}
       <p className="tip left">{dateLabel(t.date)}{t.limitMin ? `, limit ${t.limitMin} min na mecz` : ''}</p>
@@ -84,7 +75,7 @@ function Groups({ t, ms }: { t: Tournament; ms: Match[] }) {
     const gm = ms.filter((m) => m.stage === 'group' && m.group === i)
     return (
       <section key={i}>
-        <h2>Grupa {groupLetter(i)}</h2>
+        <h2>Grupa {groupLetter(i)}{homeTable(t, i) && <small className="at">stół {homeTable(t, i)}</small>}</h2>
         <table>
           <thead><tr><th>Gracz</th><th><abbr title="Rozegrane mecze">M</abbr></th><th><abbr title="Wygrane i przegrane">W–P</abbr></th><th>Partie</th><th><abbr title="Bilans partii">+/−</abbr></th></tr></thead>
           <tbody>
