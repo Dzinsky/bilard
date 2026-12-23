@@ -19,4 +19,5 @@ npx vite build --mode single --outDir dist-single   # cała aplikacja w jednym p
 Każdy push na `main` publikuje aplikację na GitHub Pages (`.github/workflows/pages.yml`).
 
 Zasady (`src/logic.ts`): po upływie czasu wygrywa prowadzący, a przy remisie rozstrzyga następna partia.
+Domyślnie: 4 stoły, 8- i 10-ball do 3, 9-ball do 4. Z grupy wychodzą 2 osoby, na krzyż (A1–B2, B1–A2, C1–D2, D1–C2).
 O kolejności w grupie decydują: wygrane mecze, bilans partii, mecz bezpośredni.

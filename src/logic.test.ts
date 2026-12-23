@@ -18,7 +18,7 @@ function playAll(ms: Match[], pick: (m: Match) => Side = () => 0): Match[] {
 }
 const full = (t: Tournament, pick?: (m: Match) => Side) => {
   const g = playAll(L.groupMatches(t, S), pick)
-  return playAll([...g, ...L.bracketMatches(t, L.placeInBracket(L.qualifiers(t, g)), S, g.length)], pick)
+  return playAll([...g, ...L.bracketMatches(t, L.koPositions(t, g), S, g.length)], pick)
 }
 
 describe('grupy', () => {
@@ -80,6 +80,13 @@ describe('drabinka', () => {
       if (g === 2 || g === 4) for (let i = 0; i < g; i++)
         expect(pos.indexOf(`${i}-0`) < pos.length / 2).not.toBe(pos.indexOf(`${i}-1`) < pos.length / 2)
     }
+  })
+  it('z grup wychodzi się na krzyż', () => {
+    const low = (m: Match) => (m.players[0]! < m.players[1]! ? 0 : 1) as Side // wygrywa wcześniejszy alfabetycznie
+    const t4 = T({ groups: ['a', 'b', 'c', 'd'].map((g) => [1, 2, 3, 4].map((i) => g + i)) })
+    expect(L.koPositions(t4, playAll(L.groupMatches(t4, S), low))).toEqual(['a1', 'b2', 'c1', 'd2', 'b1', 'a2', 'd1', 'c2'])
+    const t2 = T({ groups: t4.groups.slice(0, 2) })
+    expect(L.koPositions(t2, playAll(L.groupMatches(t2, S), low))).toEqual(['a1', 'b2', 'b1', 'a2'])
   })
   it('każda liczba graczy kończy się kompletem miejsc', () => {
     for (let n = 2; n <= 20; n++) for (const thirdPlace of [true, false]) {

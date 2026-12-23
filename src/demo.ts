@@ -1,5 +1,6 @@
 // Przykładowe dane do obejrzenia aplikacji: zmyśleni gracze, turnieje rozegrane prawdziwą logiką.
-import { act, bracketMatches, drawGroups, groupMatches, newMatch, placeInBracket, propagate, qualifiers, uid } from './logic'
+import { act, bracketMatches, drawGroups, groupMatches, koPositions, newMatch, propagate, uid } from './logic'
+import { RACE } from './types'
 import type { Data, Match, Side, Tournament } from './types'
 
 const NAMES = ['Adam', 'Bartek', 'Celina', 'Darek', 'Ewa', 'Filip', 'Grażyna', 'Hubert', 'Iza', 'Jacek', 'Kuba', 'Łucja', 'Marek', 'Natalia', 'Olek', 'Paula']
@@ -15,7 +16,7 @@ export function demo(d: Data): Data {
 
   const play = (m: Match, at: number): Match => {
     const [a, b] = m.players.map((p) => skill.get(p!)!)
-    m = act.start(m, at, 1 + (m.order % 3))
+    m = act.start(m, at, 1 + (m.order % 4))
     let now = at
     while (Math.max(...m.score) < m.raceTo) {
       now += (4 + rnd() * 6) * 60_000
@@ -27,7 +28,7 @@ export function demo(d: Data): Data {
     for (let i = 0; i < limit; i++) {
       const next = ms.find((m) => m.winner === null && m.players[0] && m.players[1])
       if (!next) break
-      ms = propagate(ms.map((m) => (m === next ? play(m, at + Math.floor(i / 3) * 45 * 60_000) : m)))
+      ms = propagate(ms.map((m) => (m === next ? play(m, at + Math.floor(i / 4) * 45 * 60_000) : m)))
     }
     return ms
   }
@@ -35,14 +36,15 @@ export function demo(d: Data): Data {
   for (let week = 3; week >= 0; week--) {
     const at = Date.now() - week * 7 * 86_400_000 - 2 * 3_600_000
     const date = new Date(at)
+    const game = (['8-ball', '9-ball', '10-ball', '9-ball'] as const)[3 - week]
     const t: Tournament = {
       id: uid(), seasonId: d.activeSeason, name: `Turniej ${4 - week}`, createdAt: at,
-      date: date.toLocaleDateString('sv'), game: (['8-ball', '9-ball', '10-ball', '9-ball'] as const)[3 - week],
-      format: 'groups+ko', raceGroup: 3, raceKo: 5, limitMin: 45, tables: 3, advance: 2, thirdPlace: true, groups: drawGroups(ids, 4, rnd),
+      date: date.toLocaleDateString('sv'), game,
+      format: 'groups+ko', raceGroup: RACE[game], raceKo: RACE[game], limitMin: 45, tables: 4, advance: 2, thirdPlace: true, groups: drawGroups(ids, 4, rnd),
     }
     tournaments[t.id] = t
     let ms = playAll(groupMatches(t, d.settings), at, week ? Infinity : 13)
-    if (week) ms = playAll([...ms, ...bracketMatches(t, placeInBracket(qualifiers(t, ms)), d.settings, ms.length)], at + 4 * 3_600_000)
+    if (week) ms = playAll([...ms, ...bracketMatches(t, koPositions(t, ms), d.settings, ms.length)], at + 4 * 3_600_000)
     else {
       const live = ms.find((m) => m.winner === null)!
       const started = act.start(live, Date.now() - 14 * 60_000, 1)

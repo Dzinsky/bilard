@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { currentTournament, drawGroups, groupCount, groupLetter, groupMatches, MAX_PLAYERS, MIN_PLAYERS, newMatch, uid } from '../logic'
 import { addMatches, addPlayer, saveTournament, useData } from '../store'
-import { GAMES, type Game, type Id, type Tournament } from '../types'
+import { GAMES, RACE, type Game, type Id, type Tournament } from '../types'
 import { go, Header, nameOf, plural, Stepper, Tabs } from '../ui'
 
 export function PlayerPicker({ value, onChange, max }: { value: Id[]; onChange: (v: Id[]) => void; max: number }) {
@@ -40,8 +40,8 @@ export default function Nowy() {
   const [name, setName] = useState(`Turniej ${Object.values(d.tournaments).filter((t) => t.seasonId === d.activeSeason).length + 1}`)
   const [date, setDate] = useState(today)
   const [o, setO] = useState({
-    game: (last?.game ?? '8-ball') as Game, raceGroup: last?.raceGroup ?? 3, raceKo: last?.raceKo ?? 5,
-    limitMin: last?.limitMin ?? 45, tables: last?.tables ?? 2, thirdPlace: last?.thirdPlace ?? true,
+    game: '8-ball' as Game, raceGroup: RACE['8-ball'], raceKo: RACE['8-ball'],
+    limitMin: last?.limitMin ?? 45, tables: 4, thirdPlace: last?.thirdPlace ?? true,
   })
   const [groups, setGroups] = useState<Id[][] | null>(null)
   const [picked, setPicked] = useState<Id | null>(null)
@@ -97,7 +97,7 @@ export default function Nowy() {
     <>
       <Header title="Nowy turniej" back="" />
       <main>
-        <Tabs label="Odmiana" value={o.game} options={GAMES.map((g) => [g, g])} onChange={(game) => set({ game })} />
+        <Tabs label="Odmiana" value={o.game} options={GAMES.map((g) => [g, g])} onChange={(game) => set({ game, raceGroup: RACE[game], raceKo: RACE[game] })} />
         <section>
           <h2>Gracze <span className="count">{n} z {MAX_PLAYERS}</span></h2>
           {n === 0 && lastIds.length > 0 && <button type="button" className="wide again" onClick={() => setIds(lastIds)}>Zaznacz graczy z ostatniego turnieju</button>}
@@ -117,7 +117,7 @@ export default function Nowy() {
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Data turnieju" />
         </section>
         <p className="tip left">{ok
-          ? `${gc} grupy, z każdej wychodzą ${ADVANCE} osoby. Razem ${plural(games + koGames, 'mecz', 'mecze', 'meczów')}: ${games} w grupach i ${koGames} w drabince.`
+          ? `${gc} grupy, z każdej wychodzą ${ADVANCE} osoby, na krzyż. Razem ${plural(games + koGames, 'mecz', 'mecze', 'meczów')}: ${games} w grupach i ${koGames} w drabince.`
           : `Wybierz od ${MIN_PLAYERS} do ${MAX_PLAYERS} graczy.`}</p>
         <button type="button" className="primary wide big" disabled={!ok} onClick={draw}>Losuj grupy</button>
       </main>
@@ -129,7 +129,7 @@ export function Szybki() {
   const d = useData()
   const [ids, setIds] = useState<Id[]>([])
   const [game, setGame] = useState<Game>('8-ball')
-  const [raceTo, setRace] = useState(5)
+  const [raceTo, setRace] = useState(RACE['8-ball'])
   const [limitMin, setLimit] = useState(0)
   return (
     <>
@@ -138,7 +138,7 @@ export function Szybki() {
         <section><h2>Dwóch graczy</h2><PlayerPicker value={ids} onChange={setIds} max={2} /></section>
         <section>
           <h2>Gra</h2>
-          <Tabs label="Odmiana" value={game} options={GAMES.map((g) => [g, g])} onChange={setGame} />
+          <Tabs label="Odmiana" value={game} options={GAMES.map((g) => [g, g])} onChange={(g) => { setGame(g); setRace(RACE[g]) }} />
           <Stepper label="Do ilu wygranych" value={raceTo} min={1} max={25} onChange={setRace} />
           <Stepper label="Limit czasu" value={limitMin} min={0} max={180} step={5} format={(v) => (v ? `${v} min` : 'brak')} onChange={setLimit} />
         </section>

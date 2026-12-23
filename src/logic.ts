@@ -150,6 +150,14 @@ export function placeInBracket(q: { id: Id; group: number }[]): (Id | null)[] {
   return pos.map((p) => p?.id ?? null)
 }
 
+/** Pierwsza runda na krzyż: A1–B2, C1–D2 | B1–A2, D1–C2. Osoby z jednej grupy trafiają do różnych połówek. */
+export function koPositions(t: Tournament, matches: Match[]): (Id | null)[] {
+  if (t.advance !== 2 || ![2, 4].includes(t.groups.length)) return placeInBracket(qualifiers(t, matches))
+  const top = t.groups.map((g, i) => standings(g, matches.filter((m) => m.stage === 'group' && m.group === i)).map((r) => r.id))
+  const order = t.groups.length === 4 ? [0, 2, 1, 3] : [0, 1]
+  return order.flatMap((g) => [top[g][0], top[g ^ 1][1]])
+}
+
 export function bracketMatches(t: Tournament, positions: (Id | null)[], s: Settings, firstOrder: number): Match[] {
   const rounds = Math.log2(positions.length)
   const out: Match[] = []

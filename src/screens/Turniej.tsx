@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { bracketMatches, freeTable, groupLetter, isLive, placeInBracket, placements, pointsFor, qualifiers, queue, roundName, standings, status } from '../logic'
+import { bracketMatches, freeTable, groupLetter, isLive, koPositions, placements, pointsFor, queue, roundName, standings, status } from '../logic'
 import { addMatches, removeMatches, removeTournament, tMatches, useData } from '../store'
 import type { Id, Match, Tournament } from '../types'
 import { ConfirmButton, dateLabel, go, Header, MatchRow, nameOf, signed, Tabs } from '../ui'
@@ -18,7 +18,7 @@ export default function Turniej({ id, home = false }: { id: Id; home?: boolean }
   if (st === 'done') tabs.unshift(['wyniki', 'Wyniki'])
   const cur = tabs.some(([k]) => k === tab) ? tab! : st === 'done' ? 'wyniki' : 'mecze'
   const drawKo = () => {
-    addMatches(bracketMatches(t, placeInBracket(qualifiers(t, ms)), d.settings, ms.length))
+    addMatches(bracketMatches(t, koPositions(t, ms), d.settings, ms.length))
     setTab('drabinka')
   }
   return (

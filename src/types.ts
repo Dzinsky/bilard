@@ -1,6 +1,8 @@
 export type Id = string
 export type Game = '8-ball' | '9-ball' | '10-ball'
 export const GAMES: Game[] = ['8-ball', '9-ball', '10-ball']
+/** Do ilu wygranych zwykle gramy. */
+export const RACE: Record<Game, number> = { '8-ball': 3, '9-ball': 4, '10-ball': 3 }
 export type Side = 0 | 1
 
 export interface Player { id: Id; name: string; archived?: boolean }
