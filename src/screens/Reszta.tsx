@@ -1,0 +1,118 @@
+import { useState } from 'react'
+import { playerStats, uid } from '../logic'
+import { addPlayer, getData, parse, setData, update, useData } from '../store'
+import type { Player, Settings } from '../types'
+import { ConfirmButton, Header, plural, Sheet, Stepper, Tabs } from '../ui'
+
+export function Gracze() {
+  const d = useData()
+  const [name, setName] = useState('')
+  const [edit, setEdit] = useState<Player | null>(null)
+  const stats = playerStats(Object.values(d.matches))
+  const list = Object.values(d.players).sort((a, b) => Number(!!a.archived) - Number(!!b.archived) || a.name.localeCompare(b.name, 'pl'))
+  const used = (id: string) => Object.values(d.matches).some((m) => m.players.includes(id)) || Object.values(d.tournaments).some((t) => t.groups.flat().includes(id))
+  const save = (p: Player) => update((x) => ({ players: { ...x.players, [p.id]: p } }))
+  const clash = edit && list.some((p) => p.id !== edit.id && p.name.toLocaleLowerCase('pl') === edit.name.trim().toLocaleLowerCase('pl'))
+  return (
+    <>
+      <Header title="Gracze" />
+      <main>
+        <form className="add" onSubmit={(e) => { e.preventDefault(); if (addPlayer(name)) setName('') }}>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nowy gracz" aria-label="Imię nowego gracza" maxLength={30} enterKeyHint="done" />
+          <button type="submit" className="primary" disabled={!name.trim()}>Dodaj</button>
+        </form>
+        {!list.length && <p>Dodaj graczy tutaj albo przy tworzeniu turnieju.</p>}
+        <ul className="list">{list.map((p) => {
+          const s = stats.get(p.id)
+          return (
+            <li key={p.id} className={p.archived ? 'dim' : ''}>
+              <a href={`#/gracz/${p.id}`}><strong>{p.name}</strong><small>{p.archived ? 'nie gra już · ' : ''}{s ? `${plural(s.played, 'mecz', 'mecze', 'meczów')}, wygrane ${s.won}` : 'bez meczów'}</small></a>
+              <button type="button" className="quiet" aria-label={`Edytuj: ${p.name}`} onClick={() => setEdit(p)}>Edytuj</button>
+            </li>
+          )
+        })}</ul>
+      </main>
+      {edit && (
+        <Sheet title="Edytuj gracza" onClose={() => setEdit(null)}>
+          <div className="stack">
+            <input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} aria-label="Imię" maxLength={30} />
+            {clash && <small>Jest już gracz o tym imieniu.</small>}
+            <button type="button" className="primary wide" disabled={!edit.name.trim() || !!clash} onClick={() => { save({ ...edit, name: edit.name.trim() }); setEdit(null) }}>Zapisz</button>
+            {used(edit.id)
+              ? <button type="button" onClick={() => { save({ ...d.players[edit.id], archived: !edit.archived }); setEdit(null) }}>{edit.archived ? 'Przywróć do listy' : 'Ukryj przy wyborze graczy'}</button>
+              : <button type="button" className="danger" onClick={() => { update((x) => { const { [edit.id]: _, ...players } = x.players; return { players } }); setEdit(null) }}>Usuń gracza</button>}
+          </div>
+        </Sheet>
+      )}
+    </>
+  )
+}
+
+export function Ustawienia() {
+  const d = useData()
+  const [msg, setMsg] = useState('')
+  const [season, setSeason] = useState('')
+  const set = (s: Partial<Settings>) => update((x) => ({ settings: { ...x.settings, ...s } }))
+  const s = d.settings
+  const file = (f: File) => f.text().then((txt) => {
+    const x = parse(txt)
+    if (!x) return setMsg('To nie jest kopia zapasowa tej aplikacji. Nic nie zmieniono.')
+    setData(x)
+    setMsg('Kopia wczytana.')
+  })
+  return (
+    <>
+      <Header title="Ustawienia" />
+      <main>
+        <section>
+          <h2>Mecz</h2>
+          <Stepper label="Czas na uderzenie" value={s.shotSec} min={10} max={120} step={5} format={(v) => `${v} s`} onChange={(v) => set({ shotSec: v })} />
+          <Stepper label="Przedłużenie" value={s.extSec} min={5} max={120} step={5} format={(v) => `${v} s`} onChange={(v) => set({ extSec: v })} />
+          <small>Dotyczy nowych turniejów i meczów.</small>
+          <Tabs label="Rozbicie" value={s.breakRule} options={[['alternate', 'Rozbicie na zmianę'], ['winner', 'Rozbija zwycięzca']]} onChange={(breakRule) => set({ breakRule })} />
+          <label className="check"><input type="checkbox" checked={s.sound} onChange={(e) => set({ sound: e.target.checked })} />Dźwięk zegara</label>
+        </section>
+        <section>
+          <h2>Punkty do rankingu</h2>
+          {['1. miejsce', '2. miejsce', '3. miejsce', '4. miejsce', 'Miejsca 5–8', 'Miejsca 9–16', 'Dalsze miejsca'].map((l, i) => (
+            <Stepper key={l} label={l} value={s.points[i]} min={0} max={100} onChange={(v) => set({ points: s.points.map((p, j) => (j === i ? v : p)) })} />
+          ))}
+          <small>Zmiana przelicza też rozegrane turnieje.</small>
+        </section>
+        <section>
+          <h2>Sezony</h2>
+          <select value={d.activeSeason} aria-label="Bieżący sezon" onChange={(e) => update(() => ({ activeSeason: e.target.value }))}>
+            {Object.values(d.seasons).sort((a, b) => b.createdAt - a.createdAt).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+          <form className="add" onSubmit={(e) => {
+            e.preventDefault()
+            const id = uid()
+            update((x) => ({ seasons: { ...x.seasons, [id]: { id, name: season.trim(), createdAt: Date.now() } }, activeSeason: id }))
+            setSeason('')
+          }}>
+            <input value={season} onChange={(e) => setSeason(e.target.value)} placeholder="Nazwa nowego sezonu" aria-label="Nazwa nowego sezonu" maxLength={40} />
+            <button type="submit" disabled={!season.trim()}>Zacznij</button>
+          </form>
+        </section>
+        <section>
+          <h2>Dane</h2>
+          <p>Na razie wszystko jest zapisane tylko na tym urządzeniu. Pobieraj kopię po każdym turnieju.</p>
+          <div className="row">
+            <button type="button" onClick={() => {
+              const a = document.createElement('a')
+              a.href = URL.createObjectURL(new Blob([JSON.stringify(getData())], { type: 'application/json' }))
+              a.download = `bilard-${new Date().toLocaleDateString('sv')}.json`
+              a.click()
+              setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+            }}>Pobierz kopię</button>
+            <label className="btn">Wczytaj kopię<input type="file" accept=".json,application/json" className="sr" onChange={(e) => { const f = e.target.files?.[0]; if (f) void file(f); e.target.value = '' }} /></label>
+          </div>
+          <small>Wczytanie kopii zastępuje obecne dane.</small>
+          {msg && <p role="status">{msg}</p>}
+          <ConfirmButton label="Usuń wszystkie dane" question="Znikną wszyscy gracze, turnieje i mecze. Ustawienia zostaną. Tego nie da się cofnąć." action="Usuń wszystko"
+            onConfirm={() => { update(() => ({ players: {}, tournaments: {}, matches: {} })); setMsg('Dane usunięte.') }} />
+        </section>
+      </main>
+    </>
+  )
+}

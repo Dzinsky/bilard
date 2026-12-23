@@ -1,0 +1,135 @@
+import { useState } from 'react'
+import { playerStats, ranking } from '../logic'
+import { tMatches, useData } from '../store'
+import type { Id, Match } from '../types'
+import { dateLabel, Header, MatchRow, minutes, nameOf, pct, signed, Tabs } from '../ui'
+
+const finished = (ms: Match[]) => ms.filter((m) => m.winner !== null && !m.bye).sort((a, b) => b.endedAt! - a.endedAt!)
+
+export default function Sezon() {
+  const d = useData()
+  const [tab, setTab] = useState<'ranking' | 'mecze' | 'statystyki'>('ranking')
+  const [sid, setSid] = useState(d.activeSeason)
+  const [sort, setSort] = useState<'won' | 'pct' | 'frames'>('pct')
+  const [who, setWho] = useState('')
+  const seasons = Object.values(d.seasons).sort((a, b) => b.createdAt - a.createdAt)
+  const ms = finished(Object.values(d.matches).filter((m) => m.seasonId === sid))
+  const rank = ranking(d, sid)
+  const stats = [...playerStats(ms).values()].sort((a, b) =>
+    (sort === 'won' ? 0 : sort === 'pct' ? b.won / b.played - a.won / a.played : b.ff - b.fa - (a.ff - a.fa)) || b.won - a.won)
+  const real = ms.filter((m) => !m.walkover), timed = real.filter((m) => m.accMs > 60_000)
+  const frames = real.reduce((a, m) => a + m.score[0] + m.score[1], 0)
+  const time = timed.reduce((a, m) => a + m.accMs, 0), timedFrames = timed.reduce((a, m) => a + m.score[0] + m.score[1], 0)
+  const shown = who ? ms.filter((m) => m.players.includes(who)) : ms
+  return (
+    <>
+      <Header title="Sezon">
+        {seasons.length > 1
+          ? <select value={sid} onChange={(e) => setSid(e.target.value)} aria-label="Wybierz sezon">{seasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+          : <span className="meta">{seasons[0].name}</span>}
+      </Header>
+      <Tabs label="Widok sezonu" value={tab} options={[['ranking', 'Ranking'], ['mecze', 'Mecze'], ['statystyki', 'Statystyki']]} onChange={setTab} />
+      <main>
+        {tab === 'ranking' && (rank.length ? (
+          <table className="rank">
+            <thead><tr><th>Gracz</th><th><abbr title="Rozegrane turnieje">T</abbr></th><th><abbr title="Wygrane turnieje">1.</abbr></th><th>Podia</th><th>Punkty</th></tr></thead>
+            <tbody>{rank.map((r, i) => (
+              <tr key={r.id}><td><i>{i + 1}</i><a href={`#/gracz/${r.id}`}>{nameOf(d, r.id)}</a></td><td>{r.tournaments}</td><td>{r.titles}</td><td>{r.podiums}</td><td><b>{r.points}</b></td></tr>
+            ))}</tbody>
+          </table>
+        ) : <p>Ranking pojawi się po pierwszym zakończonym turnieju.</p>)}
+
+        {tab === 'mecze' && (ms.length ? (
+          <>
+            <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Pokaż mecze gracza">
+              <option value="">Wszyscy gracze</option>
+              {stats.map((s) => s.id).sort((a, b) => nameOf(d, a).localeCompare(nameOf(d, b), 'pl')).map((id) => <option key={id} value={id}>{nameOf(d, id)}</option>)}
+            </select>
+            <MatchList ms={shown} />
+          </>
+        ) : <p>Nie ma jeszcze rozegranych meczów.</p>)}
+
+        {tab === 'statystyki' && (ms.length ? (
+          <>
+            <dl className="facts">
+              <div><dt>Mecze</dt><dd>{ms.length}</dd></div>
+              <div><dt>Partie</dt><dd>{frames}</dd></div>
+              {timedFrames > 0 && <div><dt>Średnia partia</dt><dd>{minutes(time / timedFrames)}</dd></div>}
+              {timed.length > 0 && <div><dt>Średni mecz</dt><dd>{minutes(time / timed.length)}</dd></div>}
+            </dl>
+            <Tabs label="Sortuj według" value={sort} options={[['pct', 'Skuteczność'], ['won', 'Wygrane'], ['frames', 'Bilans partii']]} onChange={setSort} />
+            <table>
+              <thead><tr><th>Gracz</th><th><abbr title="Mecze: wygrane i przegrane">W–P</abbr></th><th>%</th><th>Partie</th><th><abbr title="Bilans partii">+/−</abbr></th></tr></thead>
+              <tbody>{stats.map((s, i) => (
+                <tr key={s.id}><td><i>{i + 1}</i><a href={`#/gracz/${s.id}`}>{nameOf(d, s.id)}</a></td><td>{s.won}–{s.played - s.won}</td><td>{pct(s.won, s.played)}</td><td>{s.ff}:{s.fa}</td><td>{signed(s.ff - s.fa)}</td></tr>
+              ))}</tbody>
+            </table>
+          </>
+        ) : <p>Statystyki pojawią się po pierwszym meczu.</p>)}
+      </main>
+    </>
+  )
+}
+
+function MatchList({ ms }: { ms: Match[] }) {
+  const d = useData()
+  const days = new Map<string, Match[]>()
+  for (const m of ms) {
+    const day = m.tournamentId ? d.tournaments[m.tournamentId].date : new Date(m.endedAt!).toLocaleDateString('sv')
+    days.set(day, [...(days.get(day) ?? []), m])
+  }
+  return [...days].sort(([a], [b]) => b.localeCompare(a)).map(([day, xs]) => (
+    <section key={day}><h2>{dateLabel(day)}</h2>
+      {xs.map((m) => <MatchRow key={m.id} d={d} m={m} all={m.tournamentId ? tMatches(d, m.tournamentId) : [m]} note={m.tournamentId ? d.tournaments[m.tournamentId].name : undefined} />)}
+    </section>
+  ))
+}
+
+export function Gracz({ id }: { id: Id }) {
+  const d = useData()
+  const p = d.players[id]
+  const [scope, setScope] = useState<'sezon' | 'all'>('sezon')
+  if (!p) return <><Header title="Nie ma takiego gracza" back="gracze" /><main /></>
+  const ms = finished(Object.values(d.matches).filter((m) => m.players.includes(id) && (scope === 'all' || m.seasonId === d.activeSeason)))
+  const s = playerStats(ms).get(id)
+  const rank = ranking(d, d.activeSeason), pos = rank.findIndex((r) => r.id === id)
+  const rivals = new Map<Id, { w: number; l: number; ff: number; fa: number }>()
+  for (const m of ms) {
+    const me = m.players[0] === id ? 0 : 1, o = m.players[1 - me]!
+    const r = rivals.get(o) ?? { w: 0, l: 0, ff: 0, fa: 0 }
+    if (m.winner === me) r.w++
+    else r.l++
+    if (!m.walkover) { r.ff += m.score[me]; r.fa += m.score[1 - me] }
+    rivals.set(o, r)
+  }
+  return (
+    <>
+      <Header title={p.name} back="gracze">{pos >= 0 && <span className="meta">{pos + 1}. w rankingu, {rank[pos].points} pkt</span>}</Header>
+      <Tabs label="Zakres" value={scope} options={[['sezon', d.seasons[d.activeSeason].name], ['all', 'Wszystkie sezony']]} onChange={setScope} />
+      <main>
+        {!s ? <p>Brak rozegranych meczów.</p> : (
+          <>
+            <dl className="facts">
+              <div><dt>Wygrane mecze</dt><dd>{s.won} z {s.played}</dd></div>
+              <div><dt>Skuteczność</dt><dd>{pct(s.won, s.played)}</dd></div>
+              <div><dt>Partie</dt><dd>{s.ff}:{s.fa}</dd></div>
+              <div><dt>Najdłuższa seria</dt><dd>{s.bestStreak}</dd></div>
+              <div><dt>Mecze o jedną partię</dt><dd>{s.decidersWon} z {s.deciders}</dd></div>
+              {s.timed > 0 && <div><dt>Średni mecz</dt><dd>{minutes(s.timeMs / s.timed)}</dd></div>}
+            </dl>
+            <section>
+              <h2>Pojedynki</h2>
+              <table>
+                <thead><tr><th>Rywal</th><th><abbr title="Wygrane i przegrane">W–P</abbr></th><th>Partie</th></tr></thead>
+                <tbody>{[...rivals].sort(([, a], [, b]) => b.w + b.l - a.w - a.l).map(([o, r]) => (
+                  <tr key={o}><td><a href={`#/gracz/${o}`}>{nameOf(d, o)}</a></td><td>{r.w}–{r.l}</td><td>{r.ff}:{r.fa}</td></tr>
+                ))}</tbody>
+              </table>
+            </section>
+            <MatchList ms={ms} />
+          </>
+        )}
+      </main>
+    </>
+  )
+}

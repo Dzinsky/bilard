@@ -1,0 +1,83 @@
+export type Id = string
+export type Game = '8-ball' | '9-ball' | '10-ball'
+export const GAMES: Game[] = ['8-ball', '9-ball', '10-ball']
+export type Side = 0 | 1
+
+export interface Player { id: Id; name: string; archived?: boolean }
+export interface Season { id: Id; name: string; createdAt: number }
+
+/** grupy + drabinka, sama drabinka, same grupy */
+export type Format = 'groups+ko' | 'ko' | 'groups'
+
+export interface Tournament {
+  id: Id
+  seasonId: Id
+  name: string
+  date: string // RRRR-MM-DD
+  createdAt: number
+  game: Game
+  format: Format
+  raceGroup: number
+  raceKo: number
+  limitMin: number // 0 = bez limitu
+  tables: number
+  advance: number // ilu wychodzi z grupy
+  thirdPlace: boolean
+  groups: Id[][] // przy samej drabince: jedna lista w kolejności rozstawienia
+}
+
+export type Stage = 'group' | 'ko' | 'third' | 'friendly'
+
+export interface ShotClock {
+  on: boolean
+  sec: number
+  ext: number
+  endsAt: number | null // działa do tej chwili
+  leftMs: number // ile zostało, gdy stoi
+  extUsed: [boolean, boolean] // przedłużenia w bieżącej partii
+}
+
+export interface Match {
+  id: Id
+  tournamentId: Id | null
+  seasonId: Id
+  game: Game
+  stage: Stage
+  group: number // numer grupy (stage = group)
+  round: number // kolejka w grupie albo runda drabinki, od 0
+  slot: number // pozycja w rundzie
+  order: number // kolejność grania
+  players: [Id | null, Id | null]
+  score: [number, number]
+  raceTo: number
+  limitMin: number
+  table: number | null
+  frames: { w: Side; at: number }[] // at: ms czasu gry
+  breaker: Side // kto rozbija pierwszą partię
+  accMs: number // naliczony czas do ostatniej pauzy
+  runningSince: number | null
+  startedAt: number | null
+  endedAt: number | null
+  winner: Side | null
+  walkover?: boolean
+  bye?: boolean // wolny los
+  shot: ShotClock
+}
+
+export interface Settings {
+  shotSec: number
+  extSec: number
+  breakRule: 'alternate' | 'winner'
+  sound: boolean
+  points: number[] // miejsca: 1, 2, 3, 4, 5–8, 9–16, dalsze
+}
+
+export interface Data {
+  v: 1
+  players: Record<Id, Player>
+  seasons: Record<Id, Season>
+  tournaments: Record<Id, Tournament>
+  matches: Record<Id, Match>
+  settings: Settings
+  activeSeason: Id
+}
