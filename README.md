@@ -18,7 +18,9 @@ npx vite build --mode single --outDir dist-single   # cała aplikacja w jednym p
 
 Każdy push na `main` publikuje aplikację na GitHub Pages (`.github/workflows/pages.yml`).
 
-Zasady (`src/logic.ts`): po upływie czasu wygrywa prowadzący, a przy remisie rozstrzyga następna partia.
+Zasady (`src/logic.ts`): po upływie czasu wygrywa prowadzący. Remis jest możliwy w grupach, a w drabince rozstrzyga następna partia.
+Punkty za mecz: 2,5 za wygraną (1,25 na czas) i 2,5 do podziału według wygranych partii; remis po 2,5; walkower 5 i 0.
+Te same punkty układają tabelę grupy i sumują się w rankingu sezonu.
 Domyślnie: 4 stoły, 8- i 10-ball do 3, 9-ball do 4. Z grupy wychodzą 2 osoby, na krzyż (A1–B2, B1–A2, C1–D2, D1–C2).
 Każda grupa gra na swoim stole (A na 1, B na 2…). Gdy skończy, jej stół dostaje grupa z największą liczbą meczów.
-O kolejności w grupie decydują: wygrane mecze, bilans partii, mecz bezpośredni.
+O kolejności w grupie decydują: punkty, mecz bezpośredni, bilans partii.

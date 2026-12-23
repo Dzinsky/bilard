@@ -9,14 +9,15 @@ function empty(): Data {
   return {
     v: 1, players: {}, tournaments: {}, matches: {}, activeSeason: id,
     seasons: { [id]: { id, name: `Sezon ${new Date().getFullYear()}`, createdAt: Date.now() } },
-    settings: { shotSec: 30, extSec: 30, breakRule: 'alternate', sound: true, points: [10, 7, 5, 4, 2, 1, 1] },
+    settings: { shotSec: 30, extSec: 30, breakRule: 'alternate', sound: true, koPoints: true },
   }
 }
 
 export function parse(json: string): Data | null {
   try {
     const d = JSON.parse(json) as Data
-    return d?.v === 1 && d.players && d.matches && d.tournaments && d.seasons?.[d.activeSeason] && d.settings ? d : null
+    return d?.v === 1 && d.players && d.matches && d.tournaments && d.seasons?.[d.activeSeason] && d.settings
+      ? { ...d, settings: { ...d.settings, koPoints: d.settings.koPoints ?? true } } : null
   } catch { return null }
 }
 

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { bracketMatches, groupLetter, homeTable, isLive, koPositions, nextUp, placements, pointsFor, queue, roundName, standings, status } from '../logic'
+import { bracketMatches, groupLetter, homeTable, isLive, koPositions, nextUp, placements, pointsEarned, queue, roundName, standings, status } from '../logic'
 import { addMatches, removeMatches, removeTournament, tMatches, useData } from '../store'
 import type { Id, Match, Tournament } from '../types'
-import { ConfirmButton, dateLabel, go, Header, MatchRow, nameOf, signed, Tabs } from '../ui'
+import { ConfirmButton, dateLabel, go, Header, MatchRow, nameOf, points, Tabs } from '../ui'
 
 type Tab = 'mecze' | 'grupy' | 'drabinka' | 'wyniki'
 
@@ -77,11 +77,11 @@ function Groups({ t, ms }: { t: Tournament; ms: Match[] }) {
       <section key={i}>
         <h2>Grupa {groupLetter(i)}{homeTable(t, i) && <small className="at">stół {homeTable(t, i)}</small>}</h2>
         <table>
-          <thead><tr><th>Gracz</th><th><abbr title="Rozegrane mecze">M</abbr></th><th><abbr title="Wygrane i przegrane">W–P</abbr></th><th>Partie</th><th><abbr title="Bilans partii">+/−</abbr></th></tr></thead>
+          <thead><tr><th>Gracz</th><th><abbr title="Wygrane, remisy i przegrane">W–R–P</abbr></th><th>Partie</th><th>Punkty</th></tr></thead>
           <tbody>
             {standings(g, gm).map((r, p) => (
               <tr key={r.id} className={t.format === 'groups+ko' && p < t.advance ? 'in' : ''}>
-                <td><i>{p + 1}</i>{nameOf(d, r.id)}</td><td>{r.played}</td><td>{r.won}–{r.lost}</td><td>{r.ff}:{r.fa}</td><td>{signed(r.ff - r.fa)}</td>
+                <td><i>{p + 1}</i>{nameOf(d, r.id)}</td><td>{r.won}–{r.drawn}–{r.lost}</td><td>{r.ff}:{r.fa}</td><td><b>{points(r.pts)}</b></td>
               </tr>
             ))}
           </tbody>
@@ -125,13 +125,13 @@ function Bracket({ t, ms }: { t: Tournament; ms: Match[] }) {
 
 function Results({ t, ms }: { t: Tournament; ms: Match[] }) {
   const d = useData()
-  const p = placements(t, ms)
+  const p = placements(t, ms), earned = pointsEarned(ms, d.settings.koPoints)
   return (
     <section>
       <p className="champion"><span>Zwycięstwo</span><strong>{p.filter((x) => x.place === 1).map((x) => nameOf(d, x.id)).join(', ')}</strong></p>
       <table>
         <thead><tr><th>Miejsce i gracz</th><th>Punkty do rankingu</th></tr></thead>
-        <tbody>{p.map((x) => <tr key={x.id}><td><i>{x.place}</i><a href={`#/gracz/${x.id}`}>{nameOf(d, x.id)}</a></td><td>{pointsFor(x.place, d.settings.points)}</td></tr>)}</tbody>
+        <tbody>{p.map((x) => <tr key={x.id}><td><i>{x.place}</i><a href={`#/gracz/${x.id}`}>{nameOf(d, x.id)}</a></td><td><b>{points(earned.get(x.id) ?? 0)}</b></td></tr>)}</tbody>
       </table>
     </section>
   )

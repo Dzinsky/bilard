@@ -28,6 +28,8 @@ export interface Tournament {
   groups: Id[][] // przy samej drabince: jedna lista w kolejności rozstawienia
 }
 
+/** Remis jest możliwy tylko po czasie i tylko poza drabinką. */
+export type Result = Side | 'draw'
 export type Stage = 'group' | 'ko' | 'third' | 'friendly'
 
 export interface ShotClock {
@@ -60,7 +62,7 @@ export interface Match {
   runningSince: number | null
   startedAt: number | null
   endedAt: number | null
-  winner: Side | null
+  winner: Result | null // null = mecz nieskończony
   walkover?: boolean
   bye?: boolean // wolny los
   shot: ShotClock
@@ -71,7 +73,7 @@ export interface Settings {
   extSec: number
   breakRule: 'alternate' | 'winner'
   sound: boolean
-  points: number[] // miejsca: 1, 2, 3, 4, 5–8, 9–16, dalsze
+  koPoints: boolean // czy mecze drabinki dają punkty do rankingu
 }
 
 export interface Data {

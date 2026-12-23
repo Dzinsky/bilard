@@ -1,5 +1,5 @@
 // Przykładowe dane do obejrzenia aplikacji: zmyśleni gracze, turnieje rozegrane prawdziwą logiką.
-import { act, bracketMatches, drawGroups, groupMatches, koPositions, newMatch, propagate, uid } from './logic'
+import { act, bracketMatches, drawGroups, groupMatches, koPositions, newMatch, outcome, propagate, uid } from './logic'
 import { RACE } from './types'
 import type { Data, Match, Side, Tournament } from './types'
 
@@ -18,11 +18,14 @@ export function demo(d: Data): Data {
     const [a, b] = m.players.map((p) => skill.get(p!)!)
     m = act.start(m, at, 1 + (m.stage === 'group' ? m.group : m.slot))
     let now = at
-    while (Math.max(...m.score) < m.raceTo) {
-      now += (4 + rnd() * 6) * 60_000
+    const end = at + m.limitMin * 60_000
+    while (outcome(m, now) === null) {
+      const next = now + (5 + rnd() * 9) * 60_000
+      if (m.limitMin && next > end && now < end && outcome(m, end) !== null) { now = end; break }
+      now = next
       m = { ...act.frame({ ...m, limitMin: 0 }, (rnd() < a / (a + b) ? 0 : 1) as Side, now), limitMin: m.limitMin }
     }
-    return act.finish(m, m.score[0] > m.score[1] ? 0 : 1, now)
+    return act.finish(m, outcome(m, now)!, now)
   }
   const playAll = (ms: Match[], at: number, limit = Infinity) => {
     for (let i = 0; i < limit; i++) {

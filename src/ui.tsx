@@ -36,6 +36,7 @@ export const minutes = (ms: number) => `${Math.max(1, Math.round(ms / 60_000))} 
 export const dateLabel = (iso: string) =>
   new Date(`${iso}T12:00`).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })
 export const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '–')
+export const points = (n: number) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
 export const plural = (n: number, one: string, few: string, many: string) =>
   `${n} ${n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many}`
@@ -106,7 +107,7 @@ export function ConfirmButton({ label, question, action, onConfirm, className = 
 
 export function MatchRow({ d, m, all, note, dim, showStage = true }: { d: Data; m: Match; all: Match[]; note?: string; dim?: boolean; showStage?: boolean }) {
   const live = isLive(m), done = m.winner !== null
-  const info = [showStage && stageLabel(m, all), m.table && !done && `stół ${m.table}`, m.walkover && 'walkower', note].filter(Boolean).join(' · ')
+  const info = [showStage && stageLabel(m, all), m.table && !done && `stół ${m.table}`, m.walkover && 'walkower', done && !m.walkover && !m.bye && Math.max(...m.score) < m.raceTo && 'na czas', note].filter(Boolean).join(' · ')
   return (
     <a className={`match ${live ? 'live' : ''} ${dim ? 'dim' : ''}`} href={`#/m/${m.id}`}>
       <span className={`n ${m.winner === 0 ? 'win' : ''}`}>{nameOf(d, m.players[0])}</span>

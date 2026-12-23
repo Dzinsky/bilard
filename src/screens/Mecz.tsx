@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { act, breakerNow, dependents, elapsed, homeTable, isLive, leaderToWin, shotLeft, stageLabel, tableFor, timeUp } from '../logic'
+import { act, allowsDraw, breakerNow, dependents, elapsed, homeTable, isLive, matchPoints, outcome, shotLeft, stageLabel, tableFor, timeUp } from '../logic'
 import { beep, unlockSound } from '../sound'
 import { removeMatches, tMatches, updateMatch, useData } from '../store'
 import type { Id, Match, Side } from '../types'
-import { clock, ConfirmButton, go, Header, minutes, nameOf, Sheet, startMatch, Stepper, useNow } from '../ui'
+import { clock, ConfirmButton, go, Header, minutes, nameOf, points, Sheet, startMatch, Stepper, useNow } from '../ui'
 
 export default function Mecz({ id }: { id: Id }) {
   const d = useData()
@@ -56,7 +56,7 @@ function Board({ m }: { m: Match }) {
   const back = m.tournamentId ? `t/${m.tournamentId}` : ''
   const known = m.players.every(Boolean)
   const names = m.players.map((p) => nameOf(d, p))
-  const up = timeUp(m, now), winner = live ? leaderToWin(m, now) : null
+  const up = timeUp(m, now), winner = live ? outcome(m, now) : null
   const played = Math.max(...m.score) >= m.raceTo && m.frames.length ? m.frames.at(-1)!.at : elapsed(m, now)
   const breaker = breakerNow(m, d.settings.breakRule)
   const left = m.limitMin * 60_000 - played
@@ -85,13 +85,13 @@ function Board({ m }: { m: Match }) {
 
       <div className="score">
         {([0, 1] as Side[]).map((s) => (
-          <button key={s} type="button" className={`side s${s} ${m.winner === s ? 'won' : ''} ${done && m.winner !== s ? 'lost' : ''}`}
+          <button key={s} type="button" className={`side s${s} ${m.winner === s ? 'won' : ''} ${done && m.winner !== s && m.winner !== 'draw' ? 'lost' : ''}`}
             disabled={!live || !running || winner !== null}
             aria-label={live ? `Partia dla: ${names[s]}. Wynik ${m.score[s]}` : `${names[s]}: ${m.score[s]}`}
             onClick={() => set((x) => act.frame(x, s, Date.now()))}>
             <span className="name"><span className={/\S{13}/.test(names[s]) ? 'long' : undefined}>{names[s]}</span></span>
             <span className="num" key={m.score[s]}>{m.score[s]}</span>
-            <span className="hint">{done ? (m.winner === s ? 'Wygrana' : '') : live && winner === null && breaker === s ? <><i className="cue" />Rozbija</> : ''}</span>
+            <span className="hint">{done ? (m.winner === s ? 'Wygrana' : m.winner === 'draw' ? 'Remis' : '') : live && winner === null && breaker === s ? <><i className="cue" />Rozbija</> : ''}</span>
           </button>
         ))}
       </div>
@@ -106,8 +106,8 @@ function Board({ m }: { m: Match }) {
 
       {winner !== null && (
         <section className="verdict">
-          <h2>Wygrywa {names[winner]} {m.score[winner]}:{m.score[1 - winner]}</h2>
-          {up && Math.max(...m.score) < m.raceTo && <p>Czas minął, więc liczy się prowadzenie. Jeśli kończycie jeszcze partię, dodaj ją poniżej.</p>}
+          <h2>{winner === 'draw' ? `Remis ${m.score[0]}:${m.score[1]}` : `Wygrywa ${names[winner]} ${m.score[winner]}:${m.score[1 - winner]}`}</h2>
+          {up && Math.max(...m.score) < m.raceTo && <p>Czas minął. Jeśli kończycie jeszcze partię, dodaj ją poniżej.</p>}
           <button type="button" className="primary wide" onClick={() => set((x) => act.finish(x, winner, Date.now()))}>Zatwierdź wynik</button>
           {up && Math.max(...m.score) < m.raceTo && (
             <div className="row">
@@ -191,9 +191,12 @@ function Shot({ m, now, names, running, set }: { m: Match; now: number; names: s
 }
 
 function Summary({ m, names }: { m: Match; names: string[] }) {
-  if (m.walkover) return <section className="pad"><p>Walkower. Mecz liczy się w tabeli, a partie nie wchodzą do statystyk.</p></section>
+  const p = matchPoints(m)
+  const pts = m.stage !== 'friendly' && <p>Punkty: {names[0]} <b>{points(p[0])}</b>, {names[1]} <b>{points(p[1])}</b></p>
+  if (m.walkover) return <section className="pad"><p>Walkower. Partie nie wchodzą do statystyk.</p>{pts}</section>
   return (
     <section className="pad">
+      {pts}
       {m.accMs > 60_000 && <p>Czas gry: {minutes(m.accMs)}{m.score[0] + m.score[1] > 0 && `, średnio ${minutes(m.accMs / (m.score[0] + m.score[1]))} na partię`}</p>}
       {m.frames.length > 0 && (
         <ol className="frames">
@@ -208,14 +211,15 @@ function Summary({ m, names }: { m: Match; names: string[] }) {
 
 function Menu({ m, names, set, close, tables }: { m: Match; names: string[]; set: (f: (m: Match) => Match) => void; close: () => void; tables: number }) {
   const [s, setS] = useState<[number, number]>(m.score)
-  const done = m.winner !== null
+  const done = m.winner !== null, bad = s[0] === s[1] && !allowsDraw(m)
   return (
     <div className="stack">
       <h3>Wpisz wynik ręcznie</h3>
       <Stepper label={names[0]} value={s[0]} min={0} max={m.raceTo} onChange={(v) => setS([v, s[1]])} />
       <Stepper label={names[1]} value={s[1]} min={0} max={m.raceTo} onChange={(v) => setS([s[0], v])} />
-      {s[0] === s[1] && <small>Mecz nie może skończyć się remisem.</small>}
-      <button type="button" className="primary wide" disabled={s[0] === s[1]} onClick={() => { set((x) => act.manual(x, s, Date.now())); close() }}>Zapisz jako wynik końcowy</button>
+      {bad && <small>W drabince nie ma remisów.</small>}
+      {Math.max(...s) < m.raceTo && !bad && <small>Nikt nie ma {m.raceTo} wygranych, więc mecz liczy się jako skończony na czas.</small>}
+      <button type="button" className="primary wide" disabled={bad} onClick={() => { set((x) => act.manual(x, s, Date.now())); close() }}>Zapisz jako wynik końcowy</button>
       {!done && (
         <>
           <h3>Zasady tego meczu</h3>

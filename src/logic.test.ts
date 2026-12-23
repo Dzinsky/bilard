@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as L from './logic'
 import type { Data, Match, Settings, Side, Tournament } from './types'
 
-const S: Settings = { shotSec: 30, extSec: 30, breakRule: 'alternate', sound: true, points: [10, 7, 5, 4, 2, 1, 1] }
+const S: Settings = { shotSec: 30, extSec: 30, breakRule: 'alternate', sound: true, koPoints: true }
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`)
 const T = (o: Partial<Tournament> = {}): Tournament => ({
   id: 't', seasonId: 's', name: 'T', date: '2026-01-01', createdAt: 0, game: '8-ball', format: 'groups+ko', raceGroup: 3, raceKo: 5,
@@ -51,18 +51,29 @@ describe('grupy', () => {
     expect(L.currentTournament(d([...full(a), ...L.groupMatches(b, S)]))?.id).toBe('b')
     expect(L.currentTournament(d([...full(a), ...full(b)]))).toBeUndefined()
   })
-  it('tabela: wygrane, bilans, potem mecz bezpośredni', () => {
-    const mk = (a: string, b: string, s: [number, number]) => L.act.manual(L.newMatch({ seasonId: 's', game: '8-ball', raceTo: 3, limitMin: 0, stage: 'group', players: [a, b] }, S), s, 1)
-    // b i c: po 1 wygranej... b wygrał z c, bilans równy
-    const ms = [mk('b', 'c', [3, 2]), mk('a', 'b', [3, 1]), mk('c', 'd', [3, 2]), mk('a', 'c', [3, 2]), mk('b', 'd', [2, 3]), mk('a', 'd', [3, 0])]
-    const r = L.standings(['a', 'c', 'b', 'd'], ms)
-    expect(r[0].id).toBe('a')
-    const eq = [mk('x', 'y', [3, 2]), mk('y', 'z', [3, 2]), mk('z', 'w', [3, 2]), mk('w', 'x', [3, 2])]
-    expect(L.standings(['y', 'x'], eq.slice(0, 2)).map((q) => q.id)).toEqual(['x', 'y'])
-    const two = [mk('x', 'y', [3, 2]), mk('w', 'x', [3, 1]), mk('y', 'w', [3, 2])] // x: -1, y: 0
-    expect(L.standings(['x', 'y', 'w'], two)[2].id).toBe('x')
-    const h = [mk('x', 'y', [3, 2]), mk('v', 'x', [3, 2]), mk('y', 'v', [3, 2]), mk('x', 'w', [3, 0]), mk('y', 'w', [3, 0]), mk('v', 'w', [3, 0])]
-    expect(L.standings(['y', 'x', 'v', 'w'], h).at(-1)!.id).toBe('w')
+  const mk = (a: string, b: string, s: [number, number], raceTo = 3) => L.act.manual(L.newMatch({ seasonId: 's', game: '8-ball', raceTo, limitMin: 0, stage: 'group', players: [a, b] }, S), s, 1)
+  it('punkty za mecz: wygrana, wygrana na czas, remis, walkower', () => {
+    expect(L.matchPoints(mk('a', 'b', [3, 0]))).toEqual([5, 0])
+    expect(L.matchPoints(mk('a', 'b', [1, 3]))).toEqual([0.625, 4.375])
+    expect(L.matchPoints(mk('a', 'b', [3, 2]))).toEqual([4, 1])
+    expect(L.matchPoints(mk('a', 'b', [3, 1], 4))).toEqual([3.125, 0.625]) // na czas
+    expect(L.matchPoints(mk('a', 'b', [2, 2]))).toEqual([2.5, 2.5])
+    expect(L.matchPoints(mk('a', 'b', [0, 0]))).toEqual([2.5, 2.5])
+    expect(L.matchPoints(L.act.walkover(mk('a', 'b', [0, 0]), 1, 1))).toEqual([0, 5])
+    expect(L.matchPoints(L.newMatch({ seasonId: 's', game: '8-ball', raceTo: 3, limitMin: 0, stage: 'group' }, S))).toEqual([0, 0])
+  })
+  it('tabela układa się według punktów, a nie liczby wygranych', () => {
+    // x: dwie wygrane na czas 1:0 = 7,5; y: wygrana 3:0 i dwa remisy = 10
+    const r = L.standings(['x', 'y'], [mk('x', 'p', [1, 0]), mk('x', 'q', [1, 0]), mk('y', 'p', [3, 0]), mk('y', 'q', [1, 1]), mk('y', 'z', [2, 2])])
+    expect(r.map((q) => [q.id, q.pts, q.won, q.drawn])).toEqual([['y', 10, 1, 2], ['x', 7.5, 2, 0]])
+  })
+  it('przy równych punktach decyduje mecz bezpośredni', () => {
+    // x i y: po 5 pkt; x wygrał z y
+    const ms = [mk('x', 'y', [3, 2]), mk('x', 'w', [2, 3]), mk('y', 'w', [3, 2])]
+    const r = L.standings(['y', 'x', 'w'], ms)
+    expect(r.map((q) => q.pts)).toEqual([5, 5, 5])
+    const ms2 = [mk('x', 'y', [3, 2]), mk('p', 'x', [3, 2]), mk('y', 'q', [3, 2])] // 5 i 5
+    expect(L.standings(['y', 'x'], ms2).map((q) => q.id)).toEqual(['x', 'y'])
   })
 })
 
@@ -171,18 +182,24 @@ describe('mecz', () => {
     let m = m0()
     for (const w of [0, 1, 0, 0] as Side[]) m = L.act.frame(m, w, 1000)
     expect(m.score).toEqual([3, 1])
-    expect(L.leaderToWin(m, 1000)).toBe(0)
+    expect(L.outcome(m, 1000)).toBe(0)
     expect(L.act.frame(m, 1, 1000)).toBe(m)
     expect(L.act.undo(m).score).toEqual([2, 1])
     expect(L.act.finish(m, 0, 90_000).accMs).toBe(1000)
   })
-  it('po czasie wygrywa prowadzący, a remis = decydująca partia', () => {
+  it('po czasie wygrywa prowadzący; remis w grupie zostaje, a w drabince gra się dalej', () => {
     let m = L.act.frame(m0(), 0, 1000)
-    expect(L.leaderToWin(m, 599_999)).toBeNull()
-    expect(L.leaderToWin(m, 600_000)).toBe(0)
+    expect(L.outcome(m, 599_999)).toBeNull()
+    expect(L.outcome(m, 600_000)).toBe(0)
     m = L.act.frame(m, 1, 2000)
-    expect(L.leaderToWin(m, 700_000)).toBeNull()
-    expect(L.leaderToWin(L.act.frame(m, 1, 700_000), 700_000)).toBe(1)
+    expect(L.outcome(m, 599_999)).toBeNull()
+    expect(L.outcome(m, 700_000)).toBe('draw')
+    expect(L.outcome({ ...m, stage: 'group' }, 700_000)).toBe('draw')
+    for (const stage of ['ko', 'third'] as const) {
+      expect(L.outcome({ ...m, stage }, 700_000)).toBeNull()
+      expect(L.outcome(L.act.frame({ ...m, stage }, 1, 700_000), 700_000)).toBe(1)
+    }
+    expect(L.act.finish(m, 'draw', 700_000)).toMatchObject({ winner: 'draw', endedAt: 700_000 })
   })
   it('pauza zatrzymuje czas', () => {
     const p = L.act.pause(m0(), 5000)
@@ -206,14 +223,16 @@ describe('mecz', () => {
 })
 
 describe('sezon', () => {
-  it('ranking sumuje punkty za miejsca, tylko z ukończonych turniejów', () => {
-    const t = T({ groups: [ids(4), ids(8).slice(4)] })
-    const t2 = T({ id: 't2', groups: [ids(4)], format: 'groups' })
-    const ms = [...full(t, (m) => (m.players[0]! < m.players[1]! ? 0 : 1)), ...L.groupMatches(t2, S)]
-    const d = { tournaments: { t, t2 }, matches: Object.fromEntries(ms.map((m) => [m.id, m])), settings: S } as unknown as Data
-    const r = L.ranking(d, 's')
-    expect(r[0]).toMatchObject({ id: 'p0', points: 10, tournaments: 1, titles: 1 })
-    expect(r.reduce((a, x) => a + x.points, 0)).toBe(10 + 7 + 5 + 4 + 4 * 2)
+  it('ranking sumuje punkty z meczów; drabinkę można wyłączyć', () => {
+    const t = T({ raceKo: 3, groups: [ids(4), ids(8).slice(4)] })
+    const ms = full(t, (m) => (m.players[0]! < m.players[1]! ? 0 : 1)) // każdy mecz 3:1
+    const fr = L.newMatch({ seasonId: 's', game: '8-ball', raceTo: 3, limitMin: 0, stage: 'friendly', players: ['p0', 'p1'] }, S)
+    const d = (koPoints: boolean) => ({ tournaments: { t }, matches: Object.fromEntries([...ms, win(fr, 0)].map((m) => [m.id, m])), settings: { ...S, koPoints } }) as unknown as Data
+    const r = L.ranking(d(true), 's'), g = L.ranking(d(false), 's')
+    expect(r[0]).toMatchObject({ id: 'p0', points: 5 * 4.375, tournaments: 1, titles: 1 })
+    expect(r.reduce((a, x) => a + x.points, 0)).toBeCloseTo(16 * 5)
+    expect(g[0]).toMatchObject({ points: 3 * 4.375, titles: 1 })
+    expect(g.reduce((a, x) => a + x.points, 0)).toBeCloseTo(12 * 5)
   })
   it('walkower: mecz tak, partie nie; wolny los wcale', () => {
     const m = L.newMatch({ seasonId: 's', game: '8-ball', raceTo: 5, limitMin: 0, stage: 'friendly', players: ['a', 'b'] }, S)

@@ -74,9 +74,12 @@ export function Ustawienia() {
         </section>
         <section>
           <h2>Punkty do rankingu</h2>
-          {['1. miejsce', '2. miejsce', '3. miejsce', '4. miejsce', 'Miejsca 5–8', 'Miejsca 9–16', 'Dalsze miejsca'].map((l, i) => (
-            <Stepper key={l} label={l} value={s.points[i]} min={0} max={100} onChange={(v) => set({ points: s.points.map((p, j) => (j === i ? v : p)) })} />
-          ))}
+          <ul className="rules">
+            <li>Wygrana: 2,5 pkt, a gdy mecz skończył czas: 1,25 pkt.</li>
+            <li>Kolejne 2,5 pkt dzielą gracze według wygranych partii.</li>
+            <li>Remis: po 2,5 pkt. Walkower: 5 i 0 pkt.</li>
+          </ul>
+          <label className="check"><input type="checkbox" checked={s.koPoints} onChange={(e) => set({ koPoints: e.target.checked })} />Mecze drabinki też dają punkty</label>
           <small>Zmiana przelicza też rozegrane turnieje.</small>
         </section>
         <section>

@@ -1,5 +1,5 @@
 // Czysta logika turnieju: bez React i bez zapisu danych.
-import type { Data, Id, Match, Settings, Side, Stage, Tournament } from './types'
+import type { Data, Id, Match, Result, Settings, Side, Stage, Tournament } from './types'
 
 export const uid = (): Id => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
@@ -68,30 +68,50 @@ export function groupMatches(t: Tournament, s: Settings): Match[] {
   return out
 }
 
-export interface Row { id: Id; played: number; won: number; lost: number; ff: number; fa: number }
+export const winnerOf = (m: Match): Id | null => (typeof m.winner === 'number' ? m.players[m.winner] : null)
+export const loserOf = (m: Match): Id | null => (typeof m.winner === 'number' ? m.players[1 - m.winner] : null)
+export const allowsDraw = (m: Match) => m.stage === 'group' || m.stage === 'friendly'
 
-/** Tabela: wygrane mecze, bilans partii, mecze bezpośrednie, wygrane partie, na końcu kolejność losowania. */
+/**
+ * Punkty za mecz: 2,5 za wygraną (1,25, gdy skończył ją czas) i 2,5 do podziału
+ * proporcjonalnie do wygranych partii. Remis: po 2,5. Walkower: 5 i 0.
+ */
+export function matchPoints(m: Match): [number, number] {
+  if (m.winner === null || m.bye) return [0, 0]
+  if (m.winner === 'draw') return [2.5, 2.5]
+  const total = m.score[0] + m.score[1]
+  const bonus = Math.max(...m.score) >= m.raceTo ? 2.5 : 1.25
+  return ([0, 1] as Side[]).map((s) => (m.winner === s ? bonus : 0) + (total ? (2.5 * m.score[s]) / total : 0)) as [number, number]
+}
+/** Porównanie sum punktów bez błędów zaokrągleń. */
+const byPoints = (a: number, b: number) => (Math.abs(a - b) < 1e-6 ? 0 : b - a)
+
+export interface Row { id: Id; pts: number; played: number; won: number; drawn: number; lost: number; ff: number; fa: number }
+
+/** Tabela: punkty, mecze bezpośrednie, bilans partii, wygrane partie, na końcu kolejność losowania. */
 export function standings(ids: Id[], matches: Match[]): Row[] {
-  const rows = new Map(ids.map((id) => [id, { id, played: 0, won: 0, lost: 0, ff: 0, fa: 0 } as Row]))
+  const rows = new Map(ids.map((id) => [id, { id, pts: 0, played: 0, won: 0, drawn: 0, lost: 0, ff: 0, fa: 0 } as Row]))
   const done = matches.filter((m) => m.winner !== null && !m.bye)
   for (const m of done)
     for (const s of [0, 1] as Side[]) {
       const r = rows.get(m.players[s]!)
       if (!r) continue
       r.played++
+      r.pts += matchPoints(m)[s]
       if (m.winner === s) r.won++
+      else if (m.winner === 'draw') r.drawn++
       else r.lost++
       r.ff += m.score[s]
       r.fa += m.score[1 - s]
     }
   const all = [...rows.values()]
-  const tied = (a: Row, b: Row) => a.won === b.won && a.ff - a.fa === b.ff - b.fa
+  const tied = (a: Row, b: Row) => byPoints(a.pts, b.pts) === 0
   const direct = (r: Row) => {
     const rivals = new Set(all.filter((x) => tied(x, r)).map((x) => x.id))
-    return done.filter((m) => m.players[m.winner!] === r.id && rivals.has(m.players[1 - m.winner!]!)).length
+    return done.filter((m) => winnerOf(m) === r.id && rivals.has(loserOf(m)!)).length
   }
   return all.sort((a, b) =>
-    b.won - a.won || b.ff - b.fa - (a.ff - a.fa) || direct(b) - direct(a) || b.ff - a.ff || ids.indexOf(a.id) - ids.indexOf(b.id))
+    byPoints(a.pts, b.pts) || direct(b) - direct(a) || b.ff - b.fa - (a.ff - a.fa) || b.ff - a.ff || ids.indexOf(a.id) - ids.indexOf(b.id))
 }
 
 // ---------- Drabinka ----------
@@ -111,7 +131,7 @@ export function qualifiers(t: Tournament, matches: Match[]): { id: Id; group: nu
   for (let place = 0; place < t.advance; place++)
     out.push(...tables
       .flatMap((rows, group) => (rows[place] ? [{ r: rows[place], group }] : []))
-      .sort((a, b) => per(b.r, b.r.won) - per(a.r, a.r.won) || per(b.r, b.r.ff - b.r.fa) - per(a.r, a.r.ff - a.r.fa))
+      .sort((a, b) => byPoints(per(a.r, a.r.pts), per(b.r, b.r.pts)) || per(b.r, b.r.ff - b.r.fa) - per(a.r, a.r.ff - a.r.fa))
       .map(({ r, group }) => ({ id: r.id, group })))
   return out
 }
@@ -187,7 +207,7 @@ export function propagate(matches: Match[]): Match[] {
   const set = (m: Match, players: Match['players']) => {
     if (m.players[0] !== players[0] || m.players[1] !== players[1]) cur.set(m.id, { ...m, players })
   }
-  const pick = (m: Match, loser = false) => (m.winner === null ? null : m.players[loser ? 1 - m.winner : m.winner])
+  const pick = (m: Match, loser = false) => (loser ? loserOf(m) : winnerOf(m))
   for (let r = 1; r <= last; r++)
     for (const m of ko.filter((x) => x.round === r))
       set(cur.get(m.id)!, [pick(at(r - 1, m.slot * 2)), pick(at(r - 1, m.slot * 2 + 1))])
@@ -224,12 +244,13 @@ export function stageLabel(m: Match, all: Match[]): string {
 export const elapsed = (m: Match, now: number) => m.accMs + (m.runningSince !== null ? Math.max(0, now - m.runningSince) : 0)
 export const timeUp = (m: Match, now: number) => m.limitMin > 0 && elapsed(m, now) >= m.limitMin * 60_000
 
-/** Kto wygrał: przez liczbę partii albo prowadzenie po upływie czasu. null = gramy dalej. */
-export function leaderToWin(m: Match, now: number): Side | null {
+/** Rozstrzygnięcie: liczba partii, a po czasie prowadzenie albo remis. W drabince remisu nie ma. null = gramy dalej. */
+export function outcome(m: Match, now: number): Result | null {
   const [a, b] = m.score
   if (a >= m.raceTo) return 0
   if (b >= m.raceTo) return 1
-  return timeUp(m, now) && a !== b ? (a > b ? 0 : 1) : null
+  if (!timeUp(m, now)) return null
+  return a !== b ? (a > b ? 0 : 1) : allowsDraw(m) ? 'draw' : null
 }
 
 export function breakerNow(m: Match, rule: Settings['breakRule']): Side {
@@ -249,7 +270,7 @@ export const act = {
   }),
   resume: (m: Match, now: number): Match => ({ ...m, runningSince: now }),
   frame: (m: Match, w: Side, now: number): Match => {
-    if (leaderToWin(m, now) !== null) return m
+    if (outcome(m, now) !== null) return m
     const score: [number, number] = [...m.score]
     score[w]++
     return { ...m, score, frames: [...m.frames, { w, at: elapsed(m, now) }], shot: resetShot(m.shot, true) }
@@ -262,7 +283,7 @@ export const act = {
     return { ...m, score, frames: m.frames.slice(0, -1), shot: resetShot(m.shot, true) }
   },
   /** Czas meczu kończy się z ostatnią partią, a nie z zatwierdzeniem wyniku. */
-  finish: (m: Match, winner: Side, now: number): Match => {
+  finish: (m: Match, winner: Result, now: number): Match => {
     const p = act.pause(m, now), last = m.frames.at(-1)
     return { ...p, accMs: last && Math.max(...m.score) >= m.raceTo ? last.at : p.accMs, winner, endedAt: now }
   },
@@ -271,7 +292,7 @@ export const act = {
     const same = score[0] === m.score[0] && score[1] === m.score[1]
     return {
       ...act.pause(m, now), score, frames: same ? m.frames : [], walkover: undefined,
-      winner: score[0] > score[1] ? 0 : 1, startedAt: m.startedAt ?? now, endedAt: m.endedAt ?? now,
+      winner: score[0] === score[1] ? 'draw' : score[0] > score[1] ? 0 : 1, startedAt: m.startedAt ?? now, endedAt: m.endedAt ?? now,
     }
   },
   walkover: (m: Match, winner: Side, now: number): Match => ({
@@ -370,11 +391,11 @@ export function placements(t: Tournament, ms: Match[]): { id: Id; place: number 
     const rounds = Math.max(...ko.map((m) => m.round)) + 1
     const third = ms.find((m) => m.stage === 'third')
     for (const m of ko) {
-      const loser = m.players[1 - m.winner!]
-      if (m.round === rounds - 1) out.push({ id: m.players[m.winner!]!, place: 1 })
+      const loser = loserOf(m)
+      if (m.round === rounds - 1) out.push({ id: winnerOf(m)!, place: 1 })
       if (loser && !(third && m.round === rounds - 2)) out.push({ id: loser, place: 2 ** (rounds - 1 - m.round) + 1 })
     }
-    if (third) out.push({ id: third.players[third.winner!]!, place: 3 }, { id: third.players[1 - third.winner!]!, place: 4 })
+    if (third) out.push({ id: winnerOf(third)!, place: 3 }, { id: loserOf(third)!, place: 4 })
   }
   const inKo = new Set(out.map((x) => x.id))
   if (t.format !== 'ko') {
@@ -390,32 +411,41 @@ export function placements(t: Tournament, ms: Match[]): { id: Id; place: number 
   return out.sort((a, b) => a.place - b.place)
 }
 
-export const pointsFor = (place: number, pts: number[]) =>
-  pts[place <= 4 ? place - 1 : place <= 8 ? 4 : place <= 16 ? 5 : 6] ?? 0
+/** Punkty graczy z podanych meczów; drabinka tylko, gdy liczy się do rankingu. Mecze towarzyskie nigdy. */
+export function pointsEarned(ms: Match[], koPoints: boolean): Map<Id, number> {
+  const out = new Map<Id, number>()
+  for (const m of ms) {
+    if (m.winner === null || m.bye || m.stage === 'friendly' || (m.stage !== 'group' && !koPoints)) continue
+    matchPoints(m).forEach((p, s) => out.set(m.players[s]!, (out.get(m.players[s]!) ?? 0) + p))
+  }
+  return out
+}
 
 // ---------- Sezon ----------
 
-export interface RankRow { id: Id; points: number; tournaments: number; titles: number; podiums: number; best: number }
+export interface RankRow { id: Id; points: number; tournaments: number; titles: number; podiums: number }
+/** Suma punktów z meczów turniejowych, także z turnieju w trakcie. */
 export function ranking(d: Data, seasonId: Id): RankRow[] {
   const rows = new Map<Id, RankRow>()
   const all = Object.values(d.matches)
   for (const t of Object.values(d.tournaments)) {
     if (t.seasonId !== seasonId) continue
-    for (const { id, place } of placements(t, all.filter((m) => m.tournamentId === t.id))) {
-      const r = rows.get(id) ?? { id, points: 0, tournaments: 0, titles: 0, podiums: 0, best: 999 }
-      r.points += pointsFor(place, d.settings.points)
+    const ms = all.filter((m) => m.tournamentId === t.id)
+    const place = new Map(placements(t, ms).map((p) => [p.id, p.place]))
+    for (const [id, pts] of pointsEarned(ms, d.settings.koPoints)) {
+      const r = rows.get(id) ?? { id, points: 0, tournaments: 0, titles: 0, podiums: 0 }
+      r.points += pts
       r.tournaments++
-      if (place === 1) r.titles++
-      if (place <= 3) r.podiums++
-      r.best = Math.min(r.best, place)
+      if (place.get(id) === 1) r.titles++
+      if ((place.get(id) ?? 99) <= 3) r.podiums++
       rows.set(id, r)
     }
   }
-  return [...rows.values()].sort((a, b) => b.points - a.points || b.titles - a.titles || b.podiums - a.podiums || a.best - b.best)
+  return [...rows.values()].sort((a, b) => byPoints(a.points, b.points) || b.titles - a.titles || b.podiums - a.podiums)
 }
 
 export interface Stat {
-  id: Id; played: number; won: number; ff: number; fa: number
+  id: Id; played: number; won: number; drawn: number; ff: number; fa: number
   deciders: number; decidersWon: number; streak: number; bestStreak: number
   timeMs: number; timed: number
 }
@@ -426,10 +456,11 @@ export function playerStats(matches: Match[]): Map<Id, Stat> {
   for (const m of done)
     for (const s of [0, 1] as Side[]) {
       const id = m.players[s]!
-      const r = out.get(id) ?? { id, played: 0, won: 0, ff: 0, fa: 0, deciders: 0, decidersWon: 0, streak: 0, bestStreak: 0, timeMs: 0, timed: 0 }
+      const r = out.get(id) ?? { id, played: 0, won: 0, drawn: 0, ff: 0, fa: 0, deciders: 0, decidersWon: 0, streak: 0, bestStreak: 0, timeMs: 0, timed: 0 }
       const won = m.winner === s
       r.played++
       if (won) r.won++
+      if (m.winner === 'draw') r.drawn++
       r.streak = won ? r.streak + 1 : 0
       r.bestStreak = Math.max(r.bestStreak, r.streak)
       if (!m.walkover) {
