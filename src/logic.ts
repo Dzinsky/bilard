@@ -14,10 +14,11 @@ export function shuffle<T>(xs: readonly T[], rnd: () => number = Math.random): T
 
 // ---------- Grupy ----------
 
-/** Domyślna liczba grup: po 3–5 osób, najchętniej 4. */
-export function defaultGroupCount(n: number): number {
-  return n < 6 ? 1 : Math.max(2, Math.round(n / 4))
-}
+export const MIN_PLAYERS = 6
+export const MAX_PLAYERS = 16
+
+/** Standardowo 4 grupy. Poniżej 12 osób 2, bo grupy byłyby dwuosobowe. */
+export const groupCount = (n: number) => (n >= 12 ? 4 : 2)
 
 export function drawGroups(ids: Id[], count: number, rnd?: () => number): Id[][] {
   const groups: Id[][] = Array.from({ length: count }, () => [])
@@ -296,6 +297,11 @@ export function status(t: Tournament, ms: Match[]): Status {
   if (g.some((m) => m.winner === null)) return 'groups'
   return t.format === 'groups' ? 'done' : 'draw'
 }
+
+/** Trwa najwyżej jeden turniej: najnowszy, który nie jest skończony. */
+export const currentTournament = (d: Data): Tournament | undefined =>
+  Object.values(d.tournaments).sort((a, b) => b.createdAt - a.createdAt)
+    .find((t) => status(t, Object.values(d.matches).filter((m) => m.tournamentId === t.id)) !== 'done')
 
 export const isLive = (m: Match) => m.startedAt !== null && m.winner === null
 

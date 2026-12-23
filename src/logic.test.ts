@@ -30,12 +30,26 @@ describe('grupy', () => {
       for (const r of rr) expect(new Set(r.flat()).size).toBe(r.length * 2)
     }
   })
-  it('losowanie daje grupy 3–5 osób bez zgubionych graczy', () => {
-    for (let n = 3; n <= 40; n++) {
-      const g = L.drawGroups(ids(n), L.defaultGroupCount(n))
+  it('losowanie: 16 osób to 4 grupy po 4, a przy mniejszej liczbie grupy mają 3–5 osób', () => {
+    expect(L.drawGroups(ids(16), L.groupCount(16)).map((g) => g.length)).toEqual([4, 4, 4, 4])
+    for (let n = L.MIN_PLAYERS; n <= L.MAX_PLAYERS; n++) {
+      const g = L.drawGroups(ids(n), L.groupCount(n))
       expect(g.flat().sort()).toEqual(ids(n).sort())
-      for (const x of g) { expect(x.length).toBeGreaterThanOrEqual(3); expect(x.length).toBeLessThanOrEqual(5) }
+      for (const x of g) { expect(x.length).toBeGreaterThanOrEqual(3); expect(x.length).toBeLessThanOrEqual(6) }
     }
+  })
+  it('16 graczy: 24 mecze w grupach i 8 w drabince, bez wolnych losów', () => {
+    const t = T({ groups: L.drawGroups(ids(16), 4) }), ms = full(t)
+    expect(ms.filter((m) => m.stage === 'group').length).toBe(24)
+    expect(ms.filter((m) => m.stage !== 'group').length).toBe(8)
+    expect(ms.some((m) => m.bye)).toBe(false)
+    expect(L.placements(t, ms).map((p) => p.place)).toEqual([1, 2, 3, 4, 5, 5, 5, 5, 9, 9, 9, 9, 13, 13, 13, 13])
+  })
+  it('trwa tylko turniej, który nie jest skończony', () => {
+    const a = T({ id: 'a', createdAt: 1, groups: L.drawGroups(ids(16), 4) }), b = { ...a, id: 'b', createdAt: 2 }
+    const d = (ms: Match[]) => ({ tournaments: { a, b }, matches: Object.fromEntries(ms.map((m) => [m.id, m])) }) as unknown as Data
+    expect(L.currentTournament(d([...full(a), ...L.groupMatches(b, S)]))?.id).toBe('b')
+    expect(L.currentTournament(d([...full(a), ...full(b)]))).toBeUndefined()
   })
   it('tabela: wygrane, bilans, potem mecz bezpośredni', () => {
     const mk = (a: string, b: string, s: [number, number]) => L.act.manual(L.newMatch({ seasonId: 's', game: '8-ball', raceTo: 3, limitMin: 0, stage: 'group', players: [a, b] }, S), s, 1)
@@ -79,8 +93,8 @@ describe('drabinka', () => {
     }
   })
   it('grupy + drabinka: pełny turniej i miejsca', () => {
-    for (let n = 6; n <= 24; n++) {
-      const t = T({ groups: L.drawGroups(ids(n), L.defaultGroupCount(n)) })
+    for (let n = L.MIN_PLAYERS; n <= L.MAX_PLAYERS; n++) {
+      const t = T({ groups: L.drawGroups(ids(n), L.groupCount(n)) })
       const ms = full(t)
       expect(L.status(t, ms)).toBe('done')
       const p = L.placements(t, ms)

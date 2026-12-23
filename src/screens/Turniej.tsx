@@ -6,7 +6,7 @@ import { ConfirmButton, dateLabel, go, Header, MatchRow, nameOf, signed, Tabs } 
 
 type Tab = 'mecze' | 'grupy' | 'drabinka' | 'wyniki'
 
-export default function Turniej({ id }: { id: Id }) {
+export default function Turniej({ id, home = false }: { id: Id; home?: boolean }) {
   const d = useData()
   const t = d.tournaments[id]
   const [tab, setTab] = useState<Tab | null>(null)
@@ -23,9 +23,10 @@ export default function Turniej({ id }: { id: Id }) {
   }
   return (
     <>
-      <Header title={t.name} back=""><span className="meta">{t.game}</span></Header>
+      <Header title={t.name} back={home ? undefined : st === 'done' ? 'sezon' : ''}><span className="meta">{t.game}</span></Header>
       <Tabs label="Widok turnieju" value={cur} options={tabs} onChange={setTab} />
       <main>
+        {home && <LiveFriendlies />}
         {st === 'draw' && (
           <section className="verdict">
             <h2>Grupy rozegrane</h2>
@@ -40,6 +41,12 @@ export default function Turniej({ id }: { id: Id }) {
       </main>
     </>
   )
+}
+
+export function LiveFriendlies() {
+  const d = useData()
+  const live = Object.values(d.matches).filter((m) => m.stage === 'friendly' && isLive(m))
+  return live.length > 0 && <section><h2>Poza turniejem</h2>{live.map((m) => <MatchRow key={m.id} d={d} m={m} all={[m]} />)}</section>
 }
 
 function Queue({ t, ms }: { t: Tournament; ms: Match[] }) {
@@ -64,6 +71,7 @@ function Queue({ t, ms }: { t: Tournament; ms: Match[] }) {
       {wait.length > 0 && <section><h2>W kolejce</h2>{wait.map((m) => <MatchRow key={m.id} d={d} m={m} all={ms} dim />)}</section>}
       {done.length > 0 && <section><h2>Rozegrane</h2>{done.map((m) => <MatchRow key={m.id} d={d} m={m} all={ms} />)}</section>}
       <p className="tip left">{dateLabel(t.date)}{t.limitMin ? `, limit ${t.limitMin} min na mecz` : ''}</p>
+      <a className="btn" href="#/szybki">Szybki mecz poza turniejem</a>
       <ConfirmButton label="Usuń turniej" question={`„${t.name}” i wszystkie jego mecze znikną, także z rankingu i statystyk. Tego nie da się cofnąć.`} action="Usuń turniej"
         onConfirm={() => { go(''); removeTournament(t.id) }} />
     </>

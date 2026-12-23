@@ -1,28 +1,28 @@
 import { demo } from '../demo'
-import { isLive, placements, status } from '../logic'
+import { currentTournament, placements } from '../logic'
 import { setData, tMatches, useData } from '../store'
 import type { Tournament } from '../types'
-import { dateLabel, Header, MatchRow, nameOf } from '../ui'
+import { dateLabel, Header, nameOf } from '../ui'
+import Turniej, { LiveFriendlies } from './Turniej'
 
+/** Ekran główny: trwający turniej, a między turniejami ostatni wynik i start nowego. */
 export default function Start() {
   const d = useData()
-  const ts = Object.values(d.tournaments).filter((t) => t.seasonId === d.activeSeason).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
-  const live = Object.values(d.matches).filter(isLive)
-  const isEmpty = !Object.keys(d.players).length && !ts.length
+  const current = currentTournament(d)
+  if (current) return <Turniej key={current.id} id={current.id} home />
+  const last = Object.values(d.tournaments).sort((a, b) => b.createdAt - a.createdAt)[0] as Tournament | undefined
   return (
     <>
-      <Header title="Turnieje"><span className="meta">{d.seasons[d.activeSeason].name}</span></Header>
+      <Header title="Turniej"><span className="meta">{d.seasons[d.activeSeason].name}</span></Header>
       <main>
-        <div className="row">
-          <a className="btn primary" href="#/nowy">Nowy turniej</a>
-          <a className="btn" href="#/szybki">Szybki mecz</a>
-        </div>
-        {live.length > 0 && <section><h2>Teraz grają</h2>{live.map((m) => <MatchRow key={m.id} d={d} m={m} all={m.tournamentId ? tMatches(d, m.tournamentId) : [m]} />)}</section>}
-        {ts.length > 0 && <section><h2>W tym sezonie</h2>{ts.map((t) => <Card key={t.id} t={t} />)}</section>}
-        {isEmpty && (
+        <a className="btn primary big" href="#/nowy">Nowy turniej</a>
+        <a className="btn" href="#/szybki">Szybki mecz poza turniejem</a>
+        <LiveFriendlies />
+        {last && <section><h2>Ostatni turniej</h2><Card t={last} /></section>}
+        {!last && !Object.keys(d.players).length && (
           <section className="empty">
             <h2>Zacznij od pierwszego turnieju</h2>
-            <p>Dodasz graczy, a aplikacja rozlosuje grupy i ułoży kolejność meczów.</p>
+            <p>Wybierzesz do 16 graczy, a aplikacja rozlosuje 4 grupy i ułoży kolejność meczów.</p>
             <button type="button" onClick={() => setData(demo(d))}>Obejrzyj na przykładowych danych</button>
           </section>
         )}
@@ -31,22 +31,14 @@ export default function Start() {
   )
 }
 
-function Card({ t }: { t: Tournament }) {
+export function Card({ t }: { t: Tournament }) {
   const d = useData()
-  const ms = tMatches(d, t.id).filter((m) => !m.bye)
-  const st = status(t, ms)
-  const first = placements(t, ms).find((p) => p.place === 1)
-  const text = {
-    done: `Wygrywa ${nameOf(d, first?.id)}`,
-    draw: 'Grupy rozegrane, czas na drabinkę',
-    ko: `Drabinka, rozegrane ${ms.filter((m) => m.winner !== null).length} z ${ms.length}`,
-    groups: `Grupy, rozegrane ${ms.filter((m) => m.winner !== null).length} z ${ms.length}`,
-  }[st]
+  const first = placements(t, tMatches(d, t.id)).find((p) => p.place === 1)
   return (
     <a className="card" href={`#/t/${t.id}`}>
       <strong>{t.name}</strong>
       <span>{dateLabel(t.date)} · {t.game} · {t.groups.flat().length} graczy</span>
-      <em className={st === 'done' ? 'gold' : ''}>{text}</em>
+      {first ? <em className="gold">Wygrywa {nameOf(d, first.id)}</em> : <em>Trwa</em>}
     </a>
   )
 }

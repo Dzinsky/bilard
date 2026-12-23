@@ -2,14 +2,14 @@
 import { act, bracketMatches, drawGroups, groupMatches, newMatch, placeInBracket, propagate, qualifiers, uid } from './logic'
 import type { Data, Match, Side, Tournament } from './types'
 
-const NAMES = ['Adam', 'Bartek', 'Celina', 'Darek', 'Ewa', 'Filip', 'Grażyna', 'Hubert', 'Iza', 'Jacek', 'Kuba', 'Łucja']
+const NAMES = ['Adam', 'Bartek', 'Celina', 'Darek', 'Ewa', 'Filip', 'Grażyna', 'Hubert', 'Iza', 'Jacek', 'Kuba', 'Łucja', 'Marek', 'Natalia', 'Olek', 'Paula']
 
 export function demo(d: Data): Data {
   let seed = 7
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
   const players = Object.fromEntries(NAMES.map((name) => { const id = uid(); return [id, { id, name }] }))
   const ids = Object.keys(players)
-  const skill = new Map(ids.map((id, i) => [id, 0.75 - i * 0.045]))
+  const skill = new Map(ids.map((id, i) => [id, 0.75 - i * 0.034]))
   const tournaments: Data['tournaments'] = {}
   const matches: Data['matches'] = {}
 
@@ -38,10 +38,10 @@ export function demo(d: Data): Data {
     const t: Tournament = {
       id: uid(), seasonId: d.activeSeason, name: `Turniej ${4 - week}`, createdAt: at,
       date: date.toLocaleDateString('sv'), game: (['8-ball', '9-ball', '10-ball', '9-ball'] as const)[3 - week],
-      format: 'groups+ko', raceGroup: 3, raceKo: 5, limitMin: 45, tables: 3, advance: 2, thirdPlace: true, groups: drawGroups(ids, 3, rnd),
+      format: 'groups+ko', raceGroup: 3, raceKo: 5, limitMin: 45, tables: 3, advance: 2, thirdPlace: true, groups: drawGroups(ids, 4, rnd),
     }
     tournaments[t.id] = t
-    let ms = playAll(groupMatches(t, d.settings), at, week ? Infinity : 11)
+    let ms = playAll(groupMatches(t, d.settings), at, week ? Infinity : 13)
     if (week) ms = playAll([...ms, ...bracketMatches(t, placeInBracket(qualifiers(t, ms)), d.settings, ms.length)], at + 4 * 3_600_000)
     else {
       const live = ms.find((m) => m.winner === null)!

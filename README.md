@@ -3,7 +3,7 @@
 Aplikacja do klubowych turniejów bilardowych (8-, 9- i 10-ball).
 
 - **Mecz:** partie do X wygranych, limit czasu, shot clock włączany w dowolnej chwili
-- **Turniej:** losowanie grup, kolejność meczów i stoły, tabele, drabinka pucharowa
+- **Turniej:** jeden trwający naraz, do 16 graczy, 4 grupy „każdy z każdym” (poniżej 12 osób 2 grupy), kolejność meczów i stoły, tabele, drabinka pucharowa
 - **Sezon:** ranking, wszystkie mecze, statystyki i pojedynki graczy
 
 Dane są na razie zapisane na urządzeniu (Ustawienia → Pobierz kopię). Wspólna baza w Supabase: do zrobienia.

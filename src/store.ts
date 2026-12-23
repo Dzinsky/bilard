@@ -71,7 +71,8 @@ export function updateMatch(id: Id, fn: (m: Match) => Match) {
 export const addMatches = (ms: Match[]) => update((d) => ({ matches: { ...d.matches, ...index(ms) } }))
 export const removeMatches = (keep: (m: Match) => boolean) =>
   update((d) => ({ matches: index(Object.values(d.matches).filter(keep)) }))
-export const saveTournament = (t: Tournament) => update((d) => ({ tournaments: { ...d.tournaments, [t.id]: t } }))
+export const saveTournament = (t: Tournament, ms: Match[]) =>
+  update((d) => ({ tournaments: { ...d.tournaments, [t.id]: t }, matches: { ...d.matches, ...index(ms) } }))
 export function removeTournament(id: Id) {
   update((d) => {
     const { [id]: _, ...tournaments } = d.tournaments

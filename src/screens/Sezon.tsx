@@ -3,18 +3,20 @@ import { playerStats, ranking } from '../logic'
 import { tMatches, useData } from '../store'
 import type { Id, Match } from '../types'
 import { dateLabel, Header, MatchRow, minutes, nameOf, pct, signed, Tabs } from '../ui'
+import { Card } from './Start'
 
 const finished = (ms: Match[]) => ms.filter((m) => m.winner !== null && !m.bye).sort((a, b) => b.endedAt! - a.endedAt!)
 
 export default function Sezon() {
   const d = useData()
-  const [tab, setTab] = useState<'ranking' | 'mecze' | 'statystyki'>('ranking')
+  const [tab, setTab] = useState<'ranking' | 'turnieje' | 'mecze' | 'statystyki'>('ranking')
   const [sid, setSid] = useState(d.activeSeason)
   const [sort, setSort] = useState<'won' | 'pct' | 'frames'>('pct')
   const [who, setWho] = useState('')
   const seasons = Object.values(d.seasons).sort((a, b) => b.createdAt - a.createdAt)
   const ms = finished(Object.values(d.matches).filter((m) => m.seasonId === sid))
   const rank = ranking(d, sid)
+  const ts = Object.values(d.tournaments).filter((t) => t.seasonId === sid).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
   const stats = [...playerStats(ms).values()].sort((a, b) =>
     (sort === 'won' ? 0 : sort === 'pct' ? b.won / b.played - a.won / a.played : b.ff - b.fa - (a.ff - a.fa)) || b.won - a.won)
   const real = ms.filter((m) => !m.walkover), timed = real.filter((m) => m.accMs > 60_000)
@@ -28,7 +30,7 @@ export default function Sezon() {
           ? <select value={sid} onChange={(e) => setSid(e.target.value)} aria-label="Wybierz sezon">{seasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
           : <span className="meta">{seasons[0].name}</span>}
       </Header>
-      <Tabs label="Widok sezonu" value={tab} options={[['ranking', 'Ranking'], ['mecze', 'Mecze'], ['statystyki', 'Statystyki']]} onChange={setTab} />
+      <Tabs label="Widok sezonu" value={tab} options={[['ranking', 'Ranking'], ['turnieje', 'Turnieje'], ['mecze', 'Mecze'], ['statystyki', 'Statystyki']]} onChange={setTab} />
       <main>
         {tab === 'ranking' && (rank.length ? (
           <table className="rank">
@@ -38,6 +40,8 @@ export default function Sezon() {
             ))}</tbody>
           </table>
         ) : <p>Ranking pojawi się po pierwszym zakończonym turnieju.</p>)}
+
+        {tab === 'turnieje' && (ts.length ? <section>{ts.map((t) => <Card key={t.id} t={t} />)}</section> : <p>W tym sezonie nie było jeszcze turnieju.</p>)}
 
         {tab === 'mecze' && (ms.length ? (
           <>

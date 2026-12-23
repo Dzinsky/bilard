@@ -7,7 +7,7 @@ import Turniej from './screens/Turniej'
 import { useSaveError } from './store'
 import { useRoute } from './ui'
 
-const NAV = [['', 'Turnieje'], ['sezon', 'Sezon'], ['gracze', 'Gracze'], ['ustawienia', 'Ustawienia']]
+const NAV = [['', 'Turniej'], ['sezon', 'Sezon'], ['gracze', 'Gracze'], ['ustawienia', 'Ustawienia']]
 
 export default function App() {
   const [page = '', id = ''] = useRoute()
