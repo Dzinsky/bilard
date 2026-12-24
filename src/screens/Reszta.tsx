@@ -13,7 +13,7 @@ export function Gracze() {
   const [edit, setEdit] = useState<Player | null>(null)
   const stats = playerStats(Object.values(d.matches), Object.values(d.seasons).flatMap((s) => s.past ?? []))
   const list = Object.values(d.players).sort((a, b) => Number(!!a.archived) - Number(!!b.archived) || a.name.localeCompare(b.name, 'pl'))
-  const used = (id: string) => Object.values(d.matches).some((m) => m.players.includes(id)) || Object.values(d.tournaments).some((t) => t.groups.flat().includes(id) || t.waiting?.includes(id)) || Object.values(d.seasons).some((s) => s.past?.some((p) => p.id === id))
+  const used = (id: string) => Object.values(d.matches).some((m) => m.players.includes(id)) || Object.values(d.tournaments).some((t) => t.groups.flat().includes(id)) || Object.values(d.seasons).some((s) => s.past?.some((p) => p.id === id))
   const save = (p: Player) => update((x) => ({ players: { ...x.players, [p.id]: p } }))
   const clash = edit && list.some((p) => p.id !== edit.id && p.name.toLocaleLowerCase('pl') === edit.name.trim().toLocaleLowerCase('pl'))
   return (
@@ -85,7 +85,7 @@ export function Ustawienia() {
             <li>Połowa punktów jest za wygraną, a gdy mecz skończył czas, ćwierć. Drugą połowę dzielą gracze według wygranych partii.</li>
             <li>Remis: po połowie. Walkower: wszystkie punkty dla rywala.</li>
             <li>Bonusy, tylko do rankingu: {GAMES.map((g) => `${g}: ${BONUSES[g].map((b) => `${b.label.toLowerCase()} +${b.pts}`).join(', ')}`).join('; ')}. </li>
-            <li>Feniks, +{PHOENIX} do rankingu: wygrana od stanu 0:2 w meczu do 3 albo 0:3 w meczu do 4.</li>
+            <li>Feniks, +{PHOENIX} do rankingu: wygrana od stanu do zera, gdy rywalowi brakowało jednej partii (0:2 w meczu do 3, 0:3 do 4, 0:4 do 5).</li>
             <li>Równe punkty w grupie: mecz bezpośredni, potem shoot-out.</li>
           </ul>
         </section>

@@ -30,7 +30,7 @@ export default function App() {
         : page === 'm' ? <Mecz id={id} />
         : page === 't' ? <Turniej key={id} id={id} />
           : page === 'nowy' ? <Nowy />
-            : page === 'druga' && now?.waiting?.length ? <SecondWave key={now.id} t={now} />
+            : page === 'druga' && now?.late?.length ? <SecondWave key={now.id} t={now} />
             : page === 'szybki' ? <Szybki />
               : page === 'sezon' ? <Sezon />
                 : page === 'gracze' ? <Gracze />

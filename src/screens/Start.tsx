@@ -23,7 +23,7 @@ export default function Start() {
         {!last && !Object.keys(d.players).length && (
           <section className="empty">
             <h2>Zacznij od pierwszego turnieju</h2>
-            <p>Wybierzesz do 16 graczy, a aplikacja rozlosuje 4 grupy i ułoży kolejność meczów.</p>
+            <p>Wybierzesz do 20 graczy, a aplikacja rozlosuje grupy i ułoży kolejność meczów.</p>
             {!cloud && <button type="button" onClick={() => setData(demo(d))}>Obejrzyj na przykładowych danych</button>}
           </section>
         )}

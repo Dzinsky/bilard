@@ -3,6 +3,10 @@ export type Game = '8-ball' | '9-ball' | '10-ball'
 export const GAMES: Game[] = ['8-ball', '9-ball', '10-ball']
 /** Do ilu wygranych zwykle gramy. */
 export const RACE: Record<Game, number> = { '8-ball': 3, '9-ball': 4, '10-ball': 3 }
+/** Grupy 3-osobowe grają dłuższe mecze, żeby każdy spędził przy stole podobny czas. */
+export const SMALL: Record<Game, { raceSmall: number; limitSmall: number }> = {
+  '8-ball': { raceSmall: 5, limitSmall: 80 }, '9-ball': { raceSmall: 6, limitSmall: 70 }, '10-ball': { raceSmall: 5, limitSmall: 80 },
+}
 /** Bonus za sposób wygrania partii; najwyżej jeden na partię. */
 export type Bonus = 'kij' | 'golden' | 'faule'
 export const BONUSES: Record<Game, { kind: Bonus; label: string; pts: number }[]> = {
@@ -10,7 +14,7 @@ export const BONUSES: Record<Game, { kind: Bonus; label: string; pts: number }[]
   '9-ball': [{ kind: 'golden', label: 'Golden break', pts: 1 }, { kind: 'faule', label: 'Na 3 faule', pts: 1 }],
   '10-ball': [{ kind: 'kij', label: 'Z kija', pts: 2 }, { kind: 'faule', label: 'Na faule', pts: 1 }],
 }
-export const PHOENIX = 2
+export const PHOENIX = 3
 export type Side = 0 | 1
 
 export interface Player { id: Id; name: string; archived?: boolean }
@@ -35,8 +39,10 @@ export interface Tournament {
   raceGroup: number
   raceKo: number
   limitMin: number // limit meczu w grupie, 0 = bez limitu; drabinka zawsze bez
+  raceSmall?: number // to samo w grupach do 3 osób; brak = jak w pozostałych
+  limitSmall?: number
   second?: Id[] // zapisani na drugą turę (19:00)
-  waiting?: Id[] // druga tura jeszcze niedolosowana; brak = skład pełny
+  late?: Id[] // są w grupach, ale jeszcze nie przyszli
   withdrawn?: Id[] // zrezygnowali w trakcie
   shootouts?: Id[][] // rozegrane shoot-outy: kolejność graczy, od najlepszego
   tables: number

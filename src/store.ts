@@ -89,6 +89,14 @@ export const removeMatches = (keep: (m: Match) => boolean) =>
   update((d) => ({ matches: index(Object.values(d.matches).filter(keep)) }))
 export const saveTournament = (t: Tournament, ms: Match[]) =>
   update((d) => ({ tournaments: { ...d.tournaments, [t.id]: t }, matches: { ...d.matches, ...index(ms) } }))
+/** Zmienia skład turnieju: ms to komplet jego meczów, pozostałe znikają. */
+export const replaceTournament = (t: Tournament, ms: Match[]) =>
+  update((d) => ({ tournaments: { ...d.tournaments, [t.id]: t }, matches: { ...index(Object.values(d.matches).filter((m) => m.tournamentId !== t.id)), ...index(ms) } }))
+/** Ktoś z drugiej tury przyszedł. */
+export const arrive = (tid: Id, ids: Id[]) => update((d) => {
+  const t = d.tournaments[tid], late = t.late?.filter((x) => !ids.includes(x))
+  return { tournaments: { ...d.tournaments, [tid]: { ...t, late: late?.length ? late : undefined } } }
+})
 /** Zapisuje kolejność z shoot-outu; order = null usuwa wynik dla tych graczy. */
 export const saveShootout = (tid: Id, ids: Id[], order: Id[] | null) => update((d) => {
   const t = d.tournaments[tid]

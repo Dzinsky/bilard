@@ -19,11 +19,11 @@ export function shuffle<T>(xs: readonly T[], rnd: () => number = random): T[] {
 // ---------- Grupy ----------
 
 export const MIN_PLAYERS = 6
-export const MAX_PLAYERS = 16
+export const MAX_PLAYERS = 20
 
-/** Od 12 osób można wybrać 4 albo 2 grupy (standardowo 4). Poniżej zawsze 2. */
-export const canPickGroups = (n: number) => n >= 12
-export const groupCount = (n: number) => (canPickGroups(n) ? 4 : 2)
+/** Od 12 do 16 osób można wybrać 4 albo 2 grupy (standardowo 4). Poniżej zawsze 2, powyżej zawsze 4. */
+export const canPickGroups = (n: number) => n >= 12 && n <= 16
+export const groupCount = (n: number) => (n >= 12 ? 4 : 2)
 
 export const KO_VALUE = 5
 export const MAX_POINTS = 30
@@ -43,6 +43,9 @@ export function drawInto(groups: Id[][], ids: Id[], rnd?: () => number): Id[][] 
   }
   return out
 }
+/** Losuje pełne grupy z obu tur. Każda tura dzieli się po równo, żeby o 18:00 w każdej grupie miał kto grać. */
+export const drawWaves = (ids: Id[], late: Id[], count: number, rnd?: () => number): Id[][] =>
+  drawInto(drawGroups(ids.filter((id) => !late.includes(id)), count, rnd), ids.filter((id) => late.includes(id)), rnd)
 export const drawGroups = (ids: Id[], count: number, rnd?: () => number): Id[][] =>
   drawInto(Array.from({ length: count }, () => []), ids, rnd)
 
@@ -82,26 +85,31 @@ export function newMatch(m: NewMatch, s: Pick<Settings, 'shotSec' | 'extSec'>): 
 }
 
 const base = (t: Tournament, stage: Stage) => ({
-  tournamentId: t.id, seasonId: t.seasonId, game: t.game, limitMin: stage === 'group' ? t.limitMin : 0, stage,
-  raceTo: stage === 'group' ? t.raceGroup : t.raceKo,
+  tournamentId: t.id, seasonId: t.seasonId, game: t.game, limitMin: 0, stage, raceTo: t.raceKo,
 })
 
-/** Wielkość grup razem z drugą turą, która jeszcze nie jest dolosowana. */
-export function expectedSizes(t: Tournament): number[] {
-  const n = t.groups.map((g) => g.length)
-  for (let i = 0; i < (t.waiting?.length ?? 0); i++) n[n.indexOf(Math.min(...n))]++
-  return n
-}
+/** Do ilu i ile minut gra grupa danej wielkości. */
+export const groupRules = (t: Pick<Tournament, 'raceGroup' | 'limitMin' | 'raceSmall' | 'limitSmall'>, size: number) =>
+  size <= 3 ? { raceTo: t.raceSmall ?? t.raceGroup, limitMin: t.limitSmall ?? t.limitMin } : { raceTo: t.raceGroup, limitMin: t.limitMin }
 
 export const valueOf = (t: Tournament, g: number) =>
-  t.format === 'groups+ko' ? groupValue(expectedSizes(t)[g], t.groups.length, t.advance) : KO_VALUE
+  t.format === 'groups+ko' ? groupValue(t.groups[g].length, t.groups.length, t.advance) : KO_VALUE
+
+const isLate = (t: Tournament, id: Id | null) => !!id && !!t.late?.includes(id)
+
+/** Kolejki grupy. Przy dwóch turach najpierw te, w których obecni grają ze sobą, a spóźnieni ze sobą. */
+function groupRounds(t: Tournament, ids: Id[]): [Id, Id][][] {
+  const here = (p: [Id, Id]) => Number(!p.some((id) => isLate(t, id)))
+  const count = (r: [Id, Id][]) => r.reduce((a, p) => a + here(p), 0)
+  return roundRobin(ids).map((r) => [...r].sort((a, b) => here(b) - here(a))).sort((a, b) => count(b) - count(a))
+}
 
 export function groupMatches(t: Tournament, s: Settings): Match[] {
-  const byGroup = t.groups.map(roundRobin)
+  const byGroup = t.groups.map((ids) => groupRounds(t, ids))
   const out: Match[] = []
   for (let r = 0; r < Math.max(...byGroup.map((g) => g.length)); r++)
     byGroup.forEach((rounds, g) => rounds[r]?.forEach((pair, slot) =>
-      out.push(newMatch({ ...base(t, 'group'), group: g, round: r, slot, order: out.length, players: [...pair], value: valueOf(t, g) }, s))))
+      out.push(newMatch({ ...base(t, 'group'), ...groupRules(t, t.groups[g].length), group: g, round: r, slot, order: out.length, players: [...pair], value: valueOf(t, g) }, s))))
   return out
 }
 
@@ -165,21 +173,52 @@ export function bonusPoints(m: Match): [number, number] {
 /** Porównanie sum punktów bez błędów zaokrągleń. */
 const byPoints = (a: number, b: number) => (Math.abs(a - b) < 1e-6 ? 0 : b - a)
 
-/** Dołącza drugą turę: nowe mecze i wartości meczów, bez ruszania rozegranych i trwających. */
-export function addWave(t: Tournament, ms: Match[], groups: Id[][], s: Settings): { t: Tournament; ms: Match[] } {
-  const next: Tournament = { ...t, groups, waiting: undefined }
-  const old = ms.map((m) => (m.stage === 'group' ? { ...m, value: valueOf(next, m.group) } : m))
-  const played = (g: number, [a, b]: [Id, Id]) => old.some((m) => m.stage === 'group' && m.group === g && m.players.includes(a) && m.players.includes(b))
-  // Najpierw kolejki, w których część par już grała: tam nowi grają ze sobą.
-  const byGroup = groups.map((ids, g) => roundRobin(ids)
-    .map((round) => ({ done: round.filter((p) => played(g, p)).length, left: round.filter((p) => !played(g, p)) }))
-    .sort((a, b) => b.done - a.done).map((x) => x.left).filter((x) => x.length))
+const samePair = (m: Match, p: [Id, Id]) => m.players.includes(p[0]) && m.players.includes(p[1])
+const touched = (m: Match) => m.startedAt !== null || m.winner !== null
+
+/** Kto jeszcze nie przyszedł i nie zaczął żadnego meczu, więc może wypaść ze składu. */
+export const canDrop = (t: Tournament, ms: Match[], id: Id) => isLate(t, id) && !ms.some((m) => touched(m) && m.players.includes(id))
+
+/**
+ * Zmiana składu przed drugą turą: out nie przyjdą, add doszli. Zwraca grupy bez nieobecnych i osoby do dolosowania.
+ * Gdy grupy przestają być równe, do ponownego losowania trafia też ktoś z 19:00, kto jeszcze nie grał.
+ */
+export function regroup(t: Tournament, ms: Match[], out: Id[], add: Id[], rnd?: () => number): { groups: Id[][]; pool: Id[] } {
+  const groups = t.groups.map((g) => g.filter((id) => !out.includes(id))), pool = [...add]
+  const total = groups.flat().length + pool.length, low = Math.floor(total / groups.length), extra = total % groups.length
+  for (;;) {
+    const over = groups.filter((g) => g.length > low)
+    if (over.length <= extra && over.every((g) => g.length === low + 1)) break
+    const max = Math.max(...groups.map((g) => g.length))
+    const options = over.filter((g) => g.length === max).flatMap((g) => g.filter((id) => canDrop(t, ms, id)))
+    if (!options.length) break
+    const id = shuffle(options, rnd)[0], g = groups.find((x) => x.includes(id))!
+    g.splice(g.indexOf(id), 1)
+    pool.push(id)
+  }
+  return { groups, pool }
+}
+
+/**
+ * Nowy skład grup: zostają mecze par, które nadal są w grupie, a brakujące pary dostają nowe.
+ * Dystans i limit zmieniają się razem z wielkością grupy tylko wtedy, gdy grupa jeszcze nie zaczęła.
+ */
+export function recompose(t: Tournament, ms: Match[], groups: Id[][], s: Settings): { t: Tournament; ms: Match[] } {
+  const all = groups.flat(), late = t.late?.filter((id) => all.includes(id))
+  const next: Tournament = { ...t, groups, late: late?.length ? late : undefined, second: t.second?.filter((id) => all.includes(id)) }
+  const rules = groups.map((ids, g) => {
+    const m = ms.find((x) => x.stage === 'group' && x.group === g && touched(x))
+    return m ? { raceTo: m.raceTo, limitMin: m.limitMin } : groupRules(next, ids.length)
+  })
+  const kept = ms.filter((m) => m.stage !== 'group' || m.players.every((p) => groups[m.group].includes(p!)))
+    .map((m) => (m.stage !== 'group' ? m : { ...m, value: valueOf(next, m.group), ...(touched(m) ? {} : rules[m.group]) }))
+  const byGroup = groups.map((ids, g) => groupRounds(next, ids).map((r) => r.filter((p) => !kept.some((m) => m.stage === 'group' && m.group === g && samePair(m, p)))).filter((r) => r.length))
   const added: Match[] = []
-  const from = Math.max(-1, ...old.map((m) => m.order)) + 1, round0 = Math.max(-1, ...old.map((m) => m.round)) + 1
+  const from = Math.max(-1, ...ms.map((m) => m.order)) + 1, round0 = Math.max(-1, ...ms.map((m) => m.round)) + 1
   for (let r = 0; r < Math.max(...byGroup.map((x) => x.length)); r++)
     byGroup.forEach((rounds, g) => rounds[r]?.forEach((pair, slot) =>
-      added.push(newMatch({ ...base(next, 'group'), group: g, round: round0 + r, slot, order: from + added.length, players: [...pair], value: valueOf(next, g) }, s))))
-  return { t: next, ms: [...old, ...added] }
+      added.push(newMatch({ ...base(next, 'group'), ...rules[g], group: g, round: round0 + r, slot, order: from + added.length, players: [...pair], value: valueOf(next, g) }, s))))
+  return { t: next, ms: [...kept, ...added] }
 }
 
 export interface Row { id: Id; pts: number; played: number; won: number; drawn: number; lost: number; ff: number; fa: number }
@@ -242,7 +281,7 @@ export const standings = (t: Tournament, ms: Match[], g: number): Row[] => group
 
 /** Remisy w rozegranych grupach, które decydują o awansie albo o miejscu w drabince. Kto zrezygnował, nie strzela. */
 export function pendingShootouts(t: Tournament, ms: Match[]): { group: number; ids: Id[] }[] {
-  if (t.format !== 'groups+ko' || t.waiting?.length) return []
+  if (t.format !== 'groups+ko') return []
   return t.groups.flatMap((ids, group) => {
     const gm = inGroup(ms, group)
     if (gm.some((m) => m.winner === null)) return []
@@ -500,7 +539,7 @@ export type Status = 'groups' | 'draw' | 'ko' | 'done'
 export function status(t: Tournament, ms: Match[]): Status {
   const g = ms.filter((m) => m.stage === 'group'), ko = ms.filter((m) => m.stage === 'ko' || m.stage === 'third')
   if (ko.length) return ko.every((m) => m.winner !== null) ? 'done' : 'ko'
-  if (t.waiting?.length || g.some((m) => m.winner === null)) return 'groups'
+  if (g.some((m) => m.winner === null)) return 'groups'
   return t.format === 'groups' ? 'done' : 'draw'
 }
 
@@ -511,12 +550,12 @@ export const currentTournament = (d: Data): Tournament | undefined =>
 
 export const isLive = (m: Match) => m.startedAt !== null && m.winner === null
 
-/** Mecze czekające, w kolejności grania; najpierw te, których gracze są wolni. */
-export function queue(ms: Match[]): { m: Match; ready: boolean }[] {
+/** Mecze czekające, w kolejności grania; najpierw te, których gracze są wolni i już przyszli. */
+export function queue(t: Tournament, ms: Match[]): { m: Match; ready: boolean }[] {
   const busy = new Set(ms.filter(isLive).flatMap((m) => m.players))
   return ms
     .filter((m) => m.winner === null && !isLive(m))
-    .map((m) => ({ m, ready: m.players.every((p) => p && !busy.has(p)) }))
+    .map((m) => ({ m, ready: m.players.every((p) => p && !busy.has(p) && !isLate(t, p)) }))
     .sort((a, b) => Number(b.ready) - Number(a.ready) || a.m.order - b.m.order)
 }
 
@@ -579,11 +618,12 @@ function koTables(t: Tournament, ms: Match[], waiting: Match[]): { m: Match; tab
 export function nextUp(t: Tournament, ms: Match[]): { m: Match; table: number }[] {
   const out: { m: Match; table: number }[] = []
   const busy = new Set<Id>()
-  let waiting = queue(ms).filter((x) => x.ready).map((x) => x.m)
+  let waiting = queue(t, ms).filter((x) => x.ready).map((x) => x.m)
   // Drabinka powstaje dopiero po grupach, więc oba rodzaje meczów nie mieszają się w kolejce.
   if (waiting.some(isKo)) return koTables(t, ms, waiting.filter(isKo)).sort((x, y) => x.table - y.table)
-  /** Ile meczów grupy czeka jeszcze bez stołu. */
-  const left = (g: number) => ms.filter((m) => m.stage === 'group' && m.group === g && m.winner === null && !isLive(m) && !out.some((x) => x.m === m)).length
+  const here = (m: Match) => !m.players.some((p) => isLate(t, p))
+  /** Ile meczów grupy czeka jeszcze bez stołu; bez osób, które nie przyszły. */
+  const left = (g: number) => ms.filter((m) => m.stage === 'group' && m.group === g && m.winner === null && !isLive(m) && here(m) && !out.some((x) => x.m === m)).length
   const take = (table: number, ok: (m: Match) => boolean) => {
     const m = waiting.find((x) => ok(x) && !x.players.some((p) => busy.has(p!)))
     if (!m) return
@@ -592,7 +632,7 @@ export function nextUp(t: Tournament, ms: Match[]): { m: Match; table: number }[
     out.push({ m, table })
   }
   const owner = (table: number) => t.groups.findIndex((_, g) => homeTable(t, g) === table
-    && ms.some((m) => m.stage === 'group' && m.group === g && m.winner === null && !isLive(m)))
+    && ms.some((m) => m.stage === 'group' && m.group === g && m.winner === null && !isLive(m) && here(m)))
   const free = freeTables(t, ms)
   for (const n of free) if (owner(n) >= 0) take(n, (m) => m.stage === 'group' && m.group === owner(n))
   for (const n of free) {

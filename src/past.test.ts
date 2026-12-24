@@ -11,7 +11,7 @@ it('sezon z samych sum: rankingi, statystyki, ponowne wczytanie', () => {
   const f = parsePast(JSON.stringify(file))!
   const d = { ...D, ...addPast(D, f) }
   expect(Object.values(d.players).map((p) => p.name)).toEqual(['Ala', 'Ola', 'Ula'])
-  expect(ranking(d, 'p').map((r) => [d.players[r.id].name, r.points, r.bonus, r.cups])).toEqual([['Ala', 15, 6, 2], ['Ola', 12, 0, 1]])
+  expect(ranking(d, 'p').map((r) => [d.players[r.id].name, r.points, r.bonus, r.cups])).toEqual([['Ala', 15, 7, 2], ['Ola', 12, 0, 1]])
   expect(ranking(d, 'p', '9-ball').map((r) => r.points)).toEqual([12, 5])
   expect(ranking(d, 's')).toEqual([])
   expect(playerStats([], d.seasons.p.past).get('x')).toMatchObject({ played: 8, won: 4, drawn: 2, ff: 14, fa: 10, golden: 2 })

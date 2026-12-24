@@ -222,3 +222,4 @@ summary { min-height: 44px; display: flex; align-items: center; color: var(--mut
 .lots div { display: flex; gap: 6px; flex: none }
 .lots button { width: 44px; min-height: 44px; padding: 0 }
 @media (max-width: 379px) { .wide-only { display: none } .rank td, .rank th { padding-left: 2px; padding-right: 2px } }
+.at19 { margin-left: 8px; opacity: .7; white-space: nowrap }

@@ -342,40 +342,52 @@ describe('losowanie i dwie tury', () => {
     for (let i = 0; i < n; i++) L.drawGroups(ids(16), 4).forEach((g, k) => g.forEach((id) => hits[Number(id.slice(1))][k]++))
     for (const h of hits.flat()) expect(Math.abs(h / n - 0.25)).toBeLessThan(0.03) // ponad 6 odchyleń standardowych
   })
-  it('8 osób na 18:00 trafia po 2 do grupy, a 8 z 19:00 dopełnia do 4', () => {
-    const t = T({ groups: L.drawGroups(ids(8), 4), waiting: ids(16).slice(8) })
-    expect(t.groups.map((g) => g.length)).toEqual([2, 2, 2, 2])
+  const pairKey = (m: Match) => [...m.players].sort().join()
+  const waved = (n: number, first: number, k = L.groupCount(n)) => {
+    const late = ids(n).slice(first)
+    return T({ tables: 4, groups: L.drawWaves(ids(n), late, k), late, second: late, raceSmall: 5, limitSmall: 80 })
+  }
+  it('8 osób z 18:00 i 8 z 19:00: pełne grupy od razu, po 2 osoby z każdej tury, a do 19:00 grają tylko obecni', () => {
+    const t = waved(16, 8), late = t.late!
+    expect(t.groups.map((g) => [g.length, g.filter((x) => late.includes(x)).length])).toEqual([[4, 2], [4, 2], [4, 2], [4, 2]])
     let ms = L.groupMatches(t, S)
-    expect(ms.length).toBe(4)
-    expect(ms.every((m) => m.value === 5)).toBe(true) // od razu jak dla pełnej grupy
-    expect(L.nextUp({ ...t, tables: 4 }, ms).map((x) => x.table)).toEqual([1, 2, 3, 4])
-    ms = playAll(ms, low)
-    expect(L.status(t, ms)).toBe('groups') // czeka na drugą turę
-    expect(L.pendingShootouts(t, ms)).toEqual([])
-    const x = L.addWave(t, ms, L.drawInto(t.groups, t.waiting!), S)
-    expect(x.t.groups.map((g) => g.length)).toEqual([4, 4, 4, 4])
-    x.t.groups.forEach((g, i) => expect(g.slice(0, 2)).toEqual(t.groups[i]))
-    expect(x.ms.slice(0, 4)).toEqual(ms)
-    expect(x.ms.length).toBe(24)
-    const pairs = x.ms.map((m) => [...m.players].sort().join())
-    expect(new Set(pairs).size).toBe(24)
-    // pierwsze nowe mecze: nowi gracze ze sobą
-    expect(L.nextUp({ ...x.t, tables: 4 }, x.ms).every((u) => u.m.players.every((p) => t.waiting!.includes(p!)))).toBe(true)
-    expect(L.status(x.t, playAll(x.ms, low))).toBe('draw')
+    expect(ms.length).toBe(24)
+    expect(ms.every((m) => m.value === 5 && m.raceTo === 3 && m.limitMin === 45)).toBe(true)
+    const first = L.nextUp(t, ms)
+    expect(first.map((x) => x.table)).toEqual([1, 2, 3, 4])
+    expect(first.every((x) => !x.m.players.some((p) => late.includes(p!)))).toBe(true)
+    ms = ms.map((m) => (first.some((x) => x.m === m) ? win(m, low(m)) : m))
+    expect(L.nextUp(t, ms)).toEqual([]) // obecni rozegrali swoje, reszta czeka
+    // przyszli: zaczynają od meczów między sobą
+    const now = L.nextUp({ ...t, late: undefined }, ms)
+    expect(now.length).toBe(4)
+    expect(now.every((x) => x.m.players.every((p) => late.includes(p!)))).toBe(true)
   })
-  it('każdy podział na tury, także z nieobecnymi, daje równe grupy, komplet par i 30 pkt do zdobycia', () => {
-    for (let n = 6; n <= 16; n++) for (let first = 1; first < n; first++) for (const came of [n, Math.max(first, n - 2)]) {
-      const k = L.groupCount(n), t = T({ groups: L.drawGroups(ids(first), k), waiting: ids(n).slice(first) })
-      if (came < 2 * k) continue
-      const x = L.addWave(t, L.groupMatches(t, S), L.drawInto(t.groups, ids(came).slice(first)), S)
-      const sizes = x.t.groups.map((g) => g.length)
+  it('grupy 3-osobowe grają dłużej, większe bez zmian', () => {
+    const t = waved(14, 14), ms = L.groupMatches(t, S)
+    for (const m of ms) expect([m.raceTo, m.limitMin]).toEqual(t.groups[m.group].length === 3 ? [5, 80] : [3, 45])
+    expect(new Set(ms.map((m) => m.raceTo)).size).toBe(2)
+    expect(L.groupMatches({ ...t, raceSmall: undefined, limitSmall: undefined }, S).every((m) => m.raceTo === 3 && m.limitMin === 45)).toBe(true)
+  })
+  it('nieobecni z 19:00 i dodane osoby: równe grupy, komplet par, 30 pkt, rozegrane mecze bez zmian', () => {
+    for (let n = 6; n <= 20; n++) for (let first = 1; first < n; first++) for (const gone of [0, 1, 2]) for (const extra of [0, 1]) {
+      const t = waved(n, first), k = t.groups.length, out = t.late!.slice(0, gone), add = extra ? ['nowy'] : []
+      const total = n - out.length + extra
+      if (total < 2 * k || total > 20) continue
+      const start = L.groupMatches(t, S), up = L.nextUp(t, start).map((x) => x.m)
+      const ms = start.map((m) => (up.includes(m) ? win(m, low(m)) : m))
+      const g = L.regroup(t, ms, out, add), x = L.recompose(t, ms, L.drawInto(g.groups, g.pool), S)
+      const sizes = x.t.groups.map((y) => y.length)
       expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1)
-      x.t.groups.forEach((g, i) => {
+      expect([...x.t.groups.flat()].sort()).toEqual([...ids(n).filter((id) => !out.includes(id)), ...add].sort())
+      expect(x.ms.some((m) => m.players.some((p) => out.includes(p!)))).toBe(false)
+      for (const m of ms) if (m.winner !== null) expect(x.ms.find((y) => y.id === m.id)).toEqual({ ...m, value: x.ms.find((y) => y.group === m.group)!.value })
+      x.t.groups.forEach((y, i) => {
         const gm = x.ms.filter((m) => m.group === i)
-        expect(new Set(gm.map((m) => [...m.players].sort().join())).size).toBe((g.length * (g.length - 1)) / 2)
-        expect(gm.length).toBe((g.length * (g.length - 1)) / 2)
-        expect(gm[0].value! * (g.length - 1) + 5 * (k === 4 ? 3 : 2)).toBeCloseTo(30)
-        expect(new Set(gm.map((m) => m.value)).size).toBe(1)
+        expect(gm.length).toBe((y.length * (y.length - 1)) / 2)
+        expect(new Set(gm.map(pairKey)).size).toBe(gm.length)
+        expect(gm[0].value! * (y.length - 1) + 5 * (k === 4 ? 3 : 2)).toBeCloseTo(30)
+        expect(new Set(gm.map((m) => `${m.value} ${m.raceTo} ${m.limitMin}`)).size).toBe(1)
       })
       expect(new Set(x.ms.map((m) => m.order)).size).toBe(x.ms.length)
     }
@@ -463,11 +475,11 @@ describe('bonusy', () => {
     expect(L.phoenix(play('9-ball', 4, [1, 1, 0, 0, 0, 0]))).toBeNull() // rywal miał tylko 2 z 4
     expect(L.phoenix(play('9-ball', 4, [1, 1, 0, 1, 0, 0, 0]))).toBeNull() // z 1:3
     expect(L.phoenix(play('9-ball', 4, [0, 0, 0, 1, 1, 1, 1]))).toBe(1)
-    expect(L.bonusPoints(play('9-ball', 4, [0, 0, 0, 1, 1, 1, 1]))).toEqual([0, 2])
+    expect(L.bonusPoints(play('9-ball', 4, [0, 0, 0, 1, 1, 1, 1]))).toEqual([0, 3])
   })
   it('wynik wpisany ręcznie: bonusy i feniks dopisane; zmiana wyniku i walkower je kasują', () => {
     const m = { ...L.act.manual(play('8-ball', 3, [0, 0, 0]), [3, 2], 1), extra: { kij: [1, 0] as [number, number] }, extraPhoenix: true }
-    expect(L.bonusPoints(m)).toEqual([4, 0])
+    expect(L.bonusPoints(m)).toEqual([5, 0])
     expect(L.bonusPoints(L.act.manual(m, [3, 0], 1))).toEqual([0, 0])
     expect(L.bonusPoints(L.act.walkover(m, 0, 1))).toEqual([0, 0])
   })
@@ -484,7 +496,7 @@ describe('bonusy', () => {
     expect(L.standings(t, [m], 0).map((r) => r.pts)).toEqual([4, 1])
     const d = { tournaments: { t }, matches: { [m.id]: m }, settings: S } as unknown as Data
     for (const g of [undefined, '8-ball'] as const)
-      expect(L.ranking(d, 's', g).map((r) => [r.id, r.points, r.bonus])).toEqual([['a', 6, 2], ['b', 3, 2]])
+      expect(L.ranking(d, 's', g).map((r) => [r.id, r.points, r.bonus])).toEqual([['a', 7, 3], ['b', 3, 2]])
     expect(L.playerStats([m]).get('a')).toMatchObject({ phoenix: 1, kij: 0 })
   })
 })

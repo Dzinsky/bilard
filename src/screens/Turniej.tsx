@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { bracketMatches, canWithdraw, groupLetter, homeTable, isLive, isOut, koPositions, nextUp, pendingShootouts, placements, pointsEarned, queue, roundName, standings, status, unwithdraw, valueOf, waitsFor, withdraw } from '../logic'
-import { addMatches, removeMatches, removeTournament, saveShootout, saveTournament, tMatches, useData } from '../store'
+import { addMatches, arrive, removeMatches, removeTournament, saveShootout, saveTournament, tMatches, useData } from '../store'
 import type { Id, Match, Tournament } from '../types'
 import { ConfirmButton, dateLabel, plural, Sheet, go, Header, MatchRow, nameOf, num, points, Tabs } from '../ui'
 
@@ -28,11 +28,13 @@ export default function Turniej({ id, home = false }: { id: Id; home?: boolean }
       <Tabs label="Widok turnieju" value={cur} options={tabs} onChange={setTab} />
       <main>
         {home && <LiveFriendlies />}
-        {!!t.waiting?.length && (
+        {!!t.late?.length && st === 'groups' && (
           <section className="verdict">
-            <h2>Druga tura: {plural(t.waiting.length, 'osoba', 'osoby', 'osób')}</h2>
-            <p>{t.waiting.map((x) => nameOf(d, x)).join(', ')}</p>
-            <a className="btn primary" href="#/druga">Dolosuj drugą turę</a>
+            <h2>Druga tura: {plural(t.late.length, 'osoba', 'osoby', 'osób')}</h2>
+            <p>Dotknij osoby, która już przyszła. Jej mecze wejdą do kolejki.</p>
+            <div className="chips">{t.late.map((x) => <button key={x} type="button" onClick={() => arrive(t.id, [x])}>{nameOf(d, x)}</button>)}</div>
+            <button type="button" className="primary" onClick={() => arrive(t.id, t.late!)}>Wszyscy już są</button>
+            <a className="btn" href="#/druga">Kogoś nie będzie albo ktoś doszedł</a>
           </section>
         )}
         {pending.map((x) => <Shootout key={x.ids.join()} t={t} group={x.group} ids={x.ids} />)}
@@ -85,9 +87,9 @@ export function LiveFriendlies() {
 
 function Queue({ t, ms }: { t: Tournament; ms: Match[] }) {
   const d = useData()
-  const live = ms.filter(isLive).sort((a, b) => (a.table ?? 99) - (b.table ?? 99)), q = queue(ms)
+  const live = ms.filter(isLive).sort((a, b) => (a.table ?? 99) - (b.table ?? 99)), q = queue(t, ms)
   const done = ms.filter((m) => m.winner !== null && !m.bye).sort((a, b) => b.endedAt! - a.endedAt!)
-  const waitNote = (m: Match) => { const w = waitsFor(t, ms, m); return w.length ? `czeka na stół ${w.join(' lub ')}` : undefined }
+  const waitNote = (m: Match) => { const w = waitsFor(t, ms, m); return w.length ? `czeka na stół ${w.join(' lub ')}` : m.players.some((p) => t.late?.includes(p!)) ? 'od 19:00' : undefined }
   const next = nextUp(t, ms), called = new Set(next.map((x) => x.m.id))
   const wait = q.map((x) => x.m).filter((m) => !called.has(m.id) && m.players.every(Boolean)).sort((a, b) => a.order - b.order)
   return (
@@ -96,7 +98,7 @@ function Queue({ t, ms }: { t: Tournament; ms: Match[] }) {
       {next.length > 0 && <section><h2>Do stołu</h2>{next.map(({ m, table }) => <MatchRow key={m.id} d={d} m={m} all={ms} note={`stół ${table}`} />)}</section>}
       {wait.length > 0 && <section><h2>W kolejce</h2>{wait.map((m) => <MatchRow key={m.id} d={d} m={m} all={ms} dim note={waitNote(m)} />)}</section>}
       {done.length > 0 && <section><h2>Rozegrane</h2>{done.map((m) => <MatchRow key={m.id} d={d} m={m} all={ms} />)}</section>}
-      <p className="tip left">{dateLabel(t.date)}{t.limitMin ? `, w grupach limit ${t.limitMin} min na mecz` : ''}</p>
+      <p className="tip left">{dateLabel(t.date)}</p>
       <a className="btn" href="#/szybki">Szybki mecz poza turniejem</a>
       {/* Rezygnacja wyłączona do czasu ustalenia zasad (NA-POZNIEJ.md); widoczna tylko tam, gdzie już jej użyto. */}
       {!!t.withdrawn?.length && status(t, ms) !== 'done' && <Withdraw t={t} ms={ms} />}
@@ -155,6 +157,7 @@ function Groups({ t, ms }: { t: Tournament; ms: Match[] }) {
     return (
       <section key={i}>
         <h2>Grupa {groupLetter(i)}<small className="at">{homeTable(t, i) && `stół ${homeTable(t, i)}, `}mecz za {num(valueOf(t, i))} pkt</small></h2>
+        {gm[0] && <p className="tip left">Do {gm[0].raceTo} wygranych{gm[0].limitMin ? `, limit ${gm[0].limitMin} min` : ''}</p>}
         <table>
           <thead><tr><th>Gracz</th><th><abbr title="Wygrane, remisy i przegrane">W–R–P</abbr></th><th>Partie</th><th>Punkty</th></tr></thead>
           <tbody>

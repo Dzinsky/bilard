@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { canPickGroups, currentTournament, groupCount, groupMatches, groupValue, KO_VALUE, MAX_PLAYERS, MIN_PLAYERS, newMatch, uid } from '../logic'
 import { addMatches, addPlayer, saveTournament, useData } from '../store'
-import { GAMES, RACE, type Game, type Id, type Tournament } from '../types'
+import { GAMES, RACE, SMALL, type Game, type Id, type Tournament } from '../types'
 import { Draw } from './Losowanie'
 import { go, Header, num, plural, Stepper, Tabs } from '../ui'
 
@@ -54,14 +54,14 @@ const today = () => new Date().toLocaleDateString('sv')
 export default function Nowy() {
   const d = useData()
   const last = Object.values(d.tournaments).sort((a, b) => b.createdAt - a.createdAt)[0] as Tournament | undefined
-  const lastIds = last ? [...last.groups.flat(), ...(last.waiting ?? [])].filter((id) => d.players[id] && !d.players[id].archived).slice(0, MAX_PLAYERS) : []
+  const lastIds = last ? last.groups.flat().filter((id) => d.players[id] && !d.players[id].archived).slice(0, MAX_PLAYERS) : []
   const [ids, setIds] = useState<Id[]>([])
   const [second, setSecond] = useState<Id[]>([]) // zapisani na 19:00
   const [name, setName] = useState(`Turniej ${Object.values(d.tournaments).filter((t) => t.seasonId === d.activeSeason).length + 1}`)
   const [date, setDate] = useState(today)
   const [o, setO] = useState({
     game: '8-ball' as Game, raceGroup: RACE['8-ball'], raceKo: RACE['8-ball'],
-    limitMin: last?.limitMin ?? 45, tables: 4,
+    limitMin: last?.limitMin ?? 45, tables: 4, ...SMALL['8-ball'],
   })
   const [wanted, setWanted] = useState<'2' | '4' | null>(null) // wybór liczby grup, gdy jest możliwy
   const [drawing, setDrawing] = useState(false)
@@ -83,20 +83,25 @@ export default function Nowy() {
   const koGames = gc * ADVANCE - 1
 
   const late = ids.filter((id) => second.includes(id)), early = ids.filter((id) => !second.includes(id))
-  const waves = late.length > 0 && early.length > 0 // sama druga tura = jedno zwykłe losowanie
+  const waves = late.length > 0 && early.length > 0 // sama druga tura = zwykły turniej
+
+  /** Jakie grupy wyjdą: małe (3 osoby) czy większe. Zanim są gracze, pokazujemy zasady dla większych. */
+  const has = (small: boolean) => (ok ? sizes(gc).some((x) => (x <= 3) === small) : !small)
+  const big = has(true) ? `Grupy ${sizes(gc)[0]}-osobowe` : 'Grupy'
+  const limit = (v: number) => (v ? `${v} min` : 'brak')
 
   const create = (groups: Id[][]) => {
     const t: Tournament = {
       ...o, thirdPlace: false, format: 'groups+ko', advance: ADVANCE, id: uid(), seasonId: d.activeSeason,
       name: name.trim() || 'Turniej', date: date || today(), createdAt: Date.now(), groups,
-      ...(waves ? { second: late, waiting: late } : {}),
+      ...(waves ? { second: late, late } : {}),
     }
     location.replace('#/')
     saveTournament(t, groupMatches(t, d.settings))
   }
 
   if (drawing) return (
-    <Draw title={waves ? 'Pierwsza tura' : 'Losowanie'} fixed={Array.from({ length: gc }, () => [])} ids={waves ? early : ids}
+    <Draw title="Losowanie" fixed={Array.from({ length: gc }, () => [])} ids={ids} late={waves ? late : []}
       action="Rozpocznij turniej" onBack={() => setDrawing(false)} onDone={create} />
   )
 
@@ -104,7 +109,7 @@ export default function Nowy() {
     <>
       <Header title="Nowy turniej" back="" />
       <main>
-        <Tabs label="Odmiana" value={o.game} options={GAMES.map((g) => [g, g])} onChange={(game) => set({ game, raceGroup: RACE[game], raceKo: RACE[game] })} />
+        <Tabs label="Odmiana" value={o.game} options={GAMES.map((g) => [g, g])} onChange={(game) => set({ game, raceGroup: RACE[game], raceKo: RACE[game], ...SMALL[game] })} />
         <section>
           <h2>Gracze <span className="count">{n} z {MAX_PLAYERS}</span></h2>
           {n === 0 && lastIds.length > 0 && <button type="button" className="wide again" onClick={() => { setIds(lastIds); setSecond(last?.second ?? []) }}>Zaznacz graczy z ostatniego turnieju</button>}
@@ -118,9 +123,15 @@ export default function Nowy() {
         )}
         <section>
           <h2>Zasady</h2>
-          <Stepper label="Grupy: do ilu wygranych" value={o.raceGroup} min={1} max={25} onChange={(v) => set({ raceGroup: v })} />
+          {has(false) && <>
+            <Stepper label={`${big}: do ilu wygranych`} value={o.raceGroup} min={1} max={25} onChange={(v) => set({ raceGroup: v })} />
+            <Stepper label={`${big}: limit czasu`} value={o.limitMin} min={0} max={180} step={5} format={limit} onChange={(v) => set({ limitMin: v })} />
+          </>}
+          {has(true) && <>
+            <Stepper label="Grupy 3-osobowe: do ilu wygranych" value={o.raceSmall} min={1} max={25} onChange={(v) => set({ raceSmall: v })} />
+            <Stepper label="Grupy 3-osobowe: limit czasu" value={o.limitSmall} min={0} max={180} step={5} format={limit} onChange={(v) => set({ limitSmall: v })} />
+          </>}
           <Stepper label="Drabinka: do ilu wygranych" value={o.raceKo} min={1} max={25} onChange={(v) => set({ raceKo: v })} />
-          <Stepper label="Grupy: limit czasu" value={o.limitMin} min={0} max={180} step={5} format={(v) => (v ? `${v} min` : 'brak')} onChange={(v) => set({ limitMin: v })} />
           <Stepper label="Liczba stołów" value={o.tables} min={1} max={20} onChange={(v) => set({ tables: v })} />
         </section>
         <section>
@@ -131,8 +142,8 @@ export default function Nowy() {
         <p className="tip left">{ok
           ? `${gc} grupy po ${per(gc)}, z każdej wychodzą ${ADVANCE} osoby, na krzyż do ${gc === 4 ? 'ćwierćfinałów' : 'półfinałów'}. Razem ${plural(games + koGames, 'mecz', 'mecze', 'meczów')}: ${games} w grupach (za ${values} pkt) i ${koGames} w drabince (za ${KO_VALUE} pkt).`
           : `Wybierz od ${MIN_PLAYERS} do ${MAX_PLAYERS} graczy.`}</p>
-        {ok && waves && <p className="tip left">Teraz losujesz {plural(early.length, 'osobę', 'osoby', 'osób')} z 18:00. {plural(late.length, 'osobę', 'osoby', 'osób')} z 19:00 dolosujesz, gdy przyjdą.</p>}
-        <button type="button" className="primary wide big" disabled={!ok} onClick={() => { setDrawing(true); scrollTo(0, 0) }}>{waves ? 'Losuj pierwszą turę' : 'Losuj grupy'}</button>
+        {ok && waves && <p className="tip left">Losujesz od razu całe grupy: {early.length} z 18:00 i {late.length} z 19:00. Do 19:00 grają ze sobą tylko ci, którzy już są.</p>}
+        <button type="button" className="primary wide big" disabled={!ok} onClick={() => { setDrawing(true); scrollTo(0, 0) }}>Losuj grupy</button>
       </main>
     </>
   )
