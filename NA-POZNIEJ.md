@@ -52,7 +52,3 @@ Finał sezonu dla pierwszej ósemki rankingu wspólnego. Ranking pokazuje już l
 ## Pytania bez odpowiedzi
 
 - Nierówne grupy, np. przy 15 osobach: teraz w czwórce mecz jest za 5, a w trójce za 7,5. Czy tak ma być?
-
-## Na końcu
-
-- Wspólna baza w Supabase (osobny projekt), żeby wpisywać wyniki z telefonu przy każdym stole. Oglądać może każdy, wpisywanie po podaniu kodu klubu.
