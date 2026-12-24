@@ -14,6 +14,11 @@ Problem: ktoś ma w grupie 3 mecze, gra 1 lub 2 i musi jechać. Co z jego meczam
 | Walkower wart średnią rywala z jego pozostałych meczów | można dobić do 30 pkt, słabszy nie dostaje kompletu | trudniej wytłumaczyć przy stole |
 | Rozegrane zostają, nierozegrane znikają, a rywal dzieli swoją pulę na mecze, które zagrał (np. 2 po 7,5 zamiast 3 po 5) | nikt nic nie traci, nie ma darmowych punktów, można dobić do 30 pkt | u tych graczy jeden słabszy mecz waży więcej |
 
+Pomysł: kara rankingowa dla osoby, która wychodzi w trakcie, skoro wobec pozostałych graczy żadne rozwiązanie nie jest w 100% uczciwe. Nic nie jest zdecydowane. Do przemyślenia:
+- jak duża kara i czy w rankingu odmiany, wspólnym, czy w obu
+- czy taka sama przy nagłym wypadku (np. pilny telefon)
+- żeby nie opłacało się bardziej nie przyjść wcale, niż przyjść i ryzykować karę
+
 W drabince sprawa jest prosta: rywal wygrywa walkowerem, jak do zera.
 
 W kodzie jest gotowa pierwsza wersja (`withdraw` w `src/logic.ts`), a jej przycisk jest wyłączony.
