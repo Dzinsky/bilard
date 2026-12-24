@@ -221,3 +221,4 @@ summary { min-height: 44px; display: flex; align-items: center; color: var(--mut
 .lots span { min-width: 0; overflow-wrap: anywhere }
 .lots div { display: flex; gap: 6px; flex: none }
 .lots button { width: 44px; min-height: 44px; padding: 0 }
+@media (max-width: 379px) { .wide-only { display: none } .rank td, .rank th { padding-left: 2px; padding-right: 2px } }

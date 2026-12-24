@@ -654,7 +654,7 @@ export function pointsEarned(ms: Match[]): Map<Id, { match: number; bonus: numbe
 
 // ---------- Sezon ----------
 
-export interface RankRow { id: Id; points: number; bonus: number; tournaments: number; titles: number; podiums: number }
+export interface RankRow { id: Id; points: number; bonus: number; tournaments: number; titles: number; podiums: number; cups: number; finals: number }
 /** Suma punktów z meczów turniejowych, także z turnieju w trakcie. Bez odmiany: ranking wspólny. */
 export function ranking(d: Data, seasonId: Id, game?: Game): RankRow[] {
   const rows = new Map<Id, RankRow>()
@@ -662,12 +662,16 @@ export function ranking(d: Data, seasonId: Id, game?: Game): RankRow[] {
   for (const t of Object.values(d.tournaments)) {
     if (t.seasonId !== seasonId || (game && t.game !== game)) continue
     const ms = all.filter((m) => m.tournamentId === t.id)
+    // Puchar = wyjście z grupy, finał = udział w finale.
+    const ko = ms.filter((m) => m.stage === 'ko'), last = Math.max(...ko.map((m) => m.round))
     const place = new Map(placements(t, ms).map((p) => [p.id, p.place]))
     for (const [id, pts] of pointsEarned(ms)) {
-      const r = rows.get(id) ?? { id, points: 0, bonus: 0, tournaments: 0, titles: 0, podiums: 0 }
+      const r = rows.get(id) ?? { id, points: 0, bonus: 0, tournaments: 0, titles: 0, podiums: 0, cups: 0, finals: 0 }
       r.points += pts.match + pts.bonus
       r.bonus += pts.bonus
       r.tournaments++
+      if (ko.some((m) => m.players.includes(id))) r.cups++
+      if (ko.some((m) => m.round === last && m.players.includes(id))) r.finals++
       if (place.get(id) === 1) r.titles++
       if ((place.get(id) ?? 99) <= 3) r.podiums++
       rows.set(id, r)

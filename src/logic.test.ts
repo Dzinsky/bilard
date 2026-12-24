@@ -501,6 +501,11 @@ describe('sezon', () => {
     expect(r8[0]).toMatchObject({ id: 'p0', points: 30 * 0.875, tournaments: 1, titles: 1 })
     expect(r9[0]).toMatchObject({ id: 'p7', titles: 1 })
     expect(r10).toEqual([])
+    // na turniej 2 grupy: 4 osoby wychodzą (puchar), 2 grają w finale, 1 wygrywa
+    const sum = (k: 'cups' | 'finals' | 'titles') => r8.reduce((a, x) => a + x[k], 0)
+    expect([sum('cups'), sum('finals'), sum('titles')]).toEqual([4, 2, 1])
+    expect(r8[0]).toMatchObject({ cups: 1, finals: 1 })
+    expect(all.reduce((a, x) => a + x.cups, 0)).toBe(8)
     const of = (r: L.RankRow[], id: string) => r.find((x) => x.id === id)?.points ?? 0
     for (const id of ids(8)) expect(of(all, id)).toBeCloseTo(of(r8, id) + of(r9, id))
     expect(all.reduce((a, x) => a + x.points, 0)).toBeCloseTo(2 * (12 * 20 / 3 + 3 * 5)) // mecz o 3. miejsce się nie liczy

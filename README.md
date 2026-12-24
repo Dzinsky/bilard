@@ -29,6 +29,7 @@ Feniks (wygrana od stanu do zera, gdy rywalowi brakowało jednej partii: 0:2 do 
 Ćwierćfinały po 4 grupach: gracze z A i B na stołach 3 i 4, z C i D na 1 i 2. Półfinały i finał: stół, na którym żaden z dwóch graczy jeszcze nie grał, a gdy takiego nie ma, ten, na którym grali najmniej. Mecz czeka na nowy stół tylko wtedy, gdy zajmuje go jeszcze poprzednia runda; można go zacząć wcześniej ręcznie.
 Losowanie: w pełni losowe, bez rozstawiania; losuje aplikacja albo wpisuje się losy wyciągnięte na sali.
 Dwie tury: gracze z 18:00 są losowani po równo do grup i zaczynają, a gracze z 19:00 są dolosowywani, gdy przyjdą.
+W rankingu: puchar = wyjście z grupy, finał = udział w finale, wygrana = wygrany turniej. Procent liczy się z partii.
 Meczu o 3. miejsce nie ma: przegrani z półfinałów dzielą 3. miejsce.
 Sezon: puchary za miejsca 1–3 w każdej odmianie, a pierwsza ósemka rankingu wspólnego gra w Masters.
 O kolejności w grupie decydują: punkty, mecz bezpośredni, shoot-out.
