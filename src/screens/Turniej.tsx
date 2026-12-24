@@ -90,7 +90,8 @@ function Queue({ t, ms }: { t: Tournament; ms: Match[] }) {
       {done.length > 0 && <section><h2>Rozegrane</h2>{done.map((m) => <MatchRow key={m.id} d={d} m={m} all={ms} />)}</section>}
       <p className="tip left">{dateLabel(t.date)}{t.limitMin ? `, w grupach limit ${t.limitMin} min na mecz` : ''}</p>
       <a className="btn" href="#/szybki">Szybki mecz poza turniejem</a>
-      {status(t, ms) !== 'done' && <Withdraw t={t} ms={ms} />}
+      {/* Rezygnacja wyłączona do czasu ustalenia zasad (NA-POZNIEJ.md); widoczna tylko tam, gdzie już jej użyto. */}
+      {!!t.withdrawn?.length && status(t, ms) !== 'done' && <Withdraw t={t} ms={ms} />}
       <ConfirmButton label="Usuń turniej" question={`„${t.name}” i wszystkie jego mecze znikną, także z rankingu i statystyk. Tego nie da się cofnąć.`} action="Usuń turniej"
         onConfirm={() => { go(''); removeTournament(t.id) }} />
     </>
