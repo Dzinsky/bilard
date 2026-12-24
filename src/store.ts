@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { settle, uid, valueOf } from './logic'
 import type { Data, Id, Match, Tournament } from './types'
 
-const KEY = 'bilard'
+const KEY: string = import.meta.env.VITE_KEY ?? 'bilard' // inny klucz = osobne dane, np. w pliku testowym
 
 function empty(): Data {
   const id = uid()
@@ -56,7 +56,7 @@ export function setData(d: Data) {
 let guard = () => true
 export const setGuard = (g: () => boolean) => { guard = g }
 export const onChange = (f: () => void) => { subs.add(f) }
-export const update = (fn: (d: Data) => Partial<Data>) => { if (guard()) setData({ ...data, ...fn(data) }) }
+export const update = (fn: (d: Data) => Partial<Data>) => { const ok = guard(); if (ok) setData({ ...data, ...fn(data) }); return ok }
 export const setSound = (sound: boolean) => setData({ ...data, settings: { ...data.settings, sound } })
 /** Czyta dane od nowa, gdy zapisała je druga karta. */
 export function reload() {

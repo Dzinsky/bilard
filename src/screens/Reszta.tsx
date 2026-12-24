@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { playerStats, uid } from '../logic'
+import { addPast, parsePast } from '../past'
 import { cloud } from '../sync'
 import { CloudSection, download } from './Baza'
 import { addPlayer, getData, parse, setSound, update, useData } from '../store'
@@ -10,9 +11,9 @@ export function Gracze() {
   const d = useData()
   const [name, setName] = useState('')
   const [edit, setEdit] = useState<Player | null>(null)
-  const stats = playerStats(Object.values(d.matches))
+  const stats = playerStats(Object.values(d.matches), Object.values(d.seasons).flatMap((s) => s.past ?? []))
   const list = Object.values(d.players).sort((a, b) => Number(!!a.archived) - Number(!!b.archived) || a.name.localeCompare(b.name, 'pl'))
-  const used = (id: string) => Object.values(d.matches).some((m) => m.players.includes(id)) || Object.values(d.tournaments).some((t) => t.groups.flat().includes(id) || t.waiting?.includes(id))
+  const used = (id: string) => Object.values(d.matches).some((m) => m.players.includes(id)) || Object.values(d.tournaments).some((t) => t.groups.flat().includes(id) || t.waiting?.includes(id)) || Object.values(d.seasons).some((s) => s.past?.some((p) => p.id === id))
   const save = (p: Player) => update((x) => ({ players: { ...x.players, [p.id]: p } }))
   const clash = edit && list.some((p) => p.id !== edit.id && p.name.toLocaleLowerCase('pl') === edit.name.trim().toLocaleLowerCase('pl'))
   return (
@@ -57,10 +58,11 @@ export function Ustawienia() {
   const set = (s: Partial<Settings>) => update((x) => ({ settings: { ...x.settings, ...s } }))
   const s = d.settings
   const file = (f: File) => f.text().then((txt) => {
+    const past = parsePast(txt)
+    if (past) return setMsg(update((d) => addPast(d, past)) ? `Dodano „${past.name}”. Wybierz go w zakładce Sezon, w prawym górnym rogu.` : 'Najpierw podaj kod klubu, potem wczytaj plik jeszcze raz.')
     const x = parse(txt)
     if (!x) return setMsg('To nie jest kopia zapasowa tej aplikacji. Nic nie zmieniono.')
-    update(() => x)
-    setMsg('Kopia wczytana.')
+    setMsg(update(() => x) ? 'Kopia wczytana.' : 'Najpierw podaj kod klubu, potem wczytaj plik jeszcze raz.')
   })
   return (
     <>
@@ -90,7 +92,7 @@ export function Ustawienia() {
         <section>
           <h2>Sezony</h2>
           <select value={d.activeSeason} aria-label="Bieżący sezon" onChange={(e) => update(() => ({ activeSeason: e.target.value }))}>
-            {Object.values(d.seasons).sort((a, b) => b.createdAt - a.createdAt).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            {Object.values(d.seasons).filter((x) => !x.past || x.id === d.activeSeason).sort((a, b) => b.createdAt - a.createdAt).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
           <form className="add" onSubmit={(e) => {
             e.preventDefault()
@@ -112,7 +114,7 @@ export function Ustawienia() {
           <small>Wczytanie kopii zastępuje obecne dane{cloud ? ' u wszystkich' : ''}.</small>
           {msg && <p role="status">{msg}</p>}
           <ConfirmButton label="Usuń wszystkie dane" question={`Znikną wszyscy gracze, turnieje i mecze${cloud ? ', u wszystkich w klubie' : ''}. Ustawienia zostaną. Tego nie da się cofnąć.`} action="Usuń wszystko"
-            onConfirm={() => { update(() => ({ players: {}, tournaments: {}, matches: {} })); setMsg('Dane usunięte.') }} />
+            onConfirm={() => { if (update((x) => ({ players: {}, tournaments: {}, matches: {}, seasons: Object.fromEntries(Object.entries(x.seasons).filter(([id, s]) => !s.past || id === x.activeSeason).map(([id, { past: _, ...s }]) => [id, s])) }))) setMsg('Dane usunięte.') }} />
         </section>
       </main>
     </>

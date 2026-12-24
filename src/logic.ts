@@ -1,6 +1,6 @@
 // Czysta logika turnieju: bez React i bez zapisu danych.
 import { BONUSES, PHOENIX } from './types'
-import type { Bonus, Data, Game, Id, Match, Result, Settings, Side, Stage, Tournament } from './types'
+import type { Bonus, Data, Game, Id, Match, PastRow, Result, Settings, Side, Stage, Tournament } from './types'
 
 export const uid = (): Id => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
@@ -678,6 +678,16 @@ export function ranking(d: Data, seasonId: Id, game?: Game): RankRow[] {
       rows.set(id, r)
     }
   }
+  for (const p of d.seasons?.[seasonId]?.past ?? []) {
+    if (game && p.game !== game) continue
+    const r = rows.get(p.id) ?? { id: p.id, points: 0, bonus: 0, tournaments: 0, titles: 0, podiums: 0, cups: 0, finals: 0 }
+    r.points += p.points
+    r.bonus += PHOENIX * p.phoenix + (['kij', 'golden', 'faule'] as const).reduce((a, k) => a + p[k] * (BONUSES[p.game].find((b) => b.kind === k)?.pts ?? 0), 0)
+    r.cups += p.cups
+    r.finals += p.finals
+    r.titles += p.titles
+    rows.set(p.id, r)
+  }
   return [...rows.values()].sort((a, b) => byPoints(a.points, b.points) || b.titles - a.titles || b.podiums - a.podiums)
 }
 
@@ -688,7 +698,7 @@ export interface Stat {
   kij: number; golden: number; faule: number; phoenix: number
 }
 /** Statystyki z rozegranych meczów. Walkower liczy się jako mecz, ale nie jako partie. */
-export function playerStats(matches: Match[]): Map<Id, Stat> {
+export function playerStats(matches: Match[], past: PastRow[] = []): Map<Id, Stat> {
   const out = new Map<Id, Stat>()
   const done = matches.filter((m) => m.winner !== null && !m.bye).sort((a, b) => a.endedAt! - b.endedAt!)
   for (const m of done)
@@ -711,5 +721,11 @@ export function playerStats(matches: Match[]): Map<Id, Stat> {
       }
       out.set(id, r)
     }
+  for (const p of past) {
+    const r = out.get(p.id) ?? { id: p.id, played: 0, won: 0, drawn: 0, ff: 0, fa: 0, deciders: 0, decidersWon: 0, streak: 0, bestStreak: 0, timeMs: 0, timed: 0, kij: 0, golden: 0, faule: 0, phoenix: 0 }
+    r.played += p.won + p.drawn + p.lost
+    for (const k of ['won', 'drawn', 'ff', 'fa', 'kij', 'golden', 'faule', 'phoenix'] as const) r[k] += p[k]
+    out.set(p.id, r)
+  }
   return out
 }

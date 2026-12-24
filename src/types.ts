@@ -14,7 +14,12 @@ export const PHOENIX = 2
 export type Side = 0 | 1
 
 export interface Player { id: Id; name: string; archived?: boolean }
-export interface Season { id: Id; name: string; createdAt: number }
+export interface Season { id: Id; name: string; createdAt: number; past?: PastRow[] }
+/** Sumy gracza w jednej odmianie z sezonu sprzed aplikacji. */
+export interface PastRow {
+  id: Id; game: Game; points: number; won: number; drawn: number; lost: number; ff: number; fa: number
+  kij: number; phoenix: number; golden: number; faule: number; cups: number; finals: number; titles: number
+}
 
 /** grupy + drabinka, sama drabinka, same grupy */
 export type Format = 'groups+ko' | 'ko' | 'groups'

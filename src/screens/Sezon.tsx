@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { playerStats, ranking, type Stat } from '../logic'
 import { tMatches, useData } from '../store'
 import { GAMES, type Game, type Id, type Match } from '../types'
-import { dateLabel, Header, MatchRow, minutes, nameOf, pct, points, signed, Tabs } from '../ui'
+import { dateLabel, Header, MatchRow, minutes, nameOf, num, pct, points, signed, Tabs } from '../ui'
 import { Card } from './Start'
 
 const PODIUM = 3 // puchary w każdej odmianie
@@ -20,10 +20,11 @@ export default function Sezon() {
   const [who, setWho] = useState('')
   const seasons = Object.values(d.seasons).sort((a, b) => b.createdAt - a.createdAt)
   const ms = finished(Object.values(d.matches).filter((m) => m.seasonId === sid))
+  const past = d.seasons[sid]?.past // sezon sprzed aplikacji: same sumy
   const rank = ranking(d, sid, game || undefined)
   const ts = Object.values(d.tournaments).filter((t) => t.seasonId === sid).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
   const sms = game ? ms.filter((m) => m.game === game) : ms // statystyki wybranej odmiany
-  const stats = [...playerStats(sms).values()].sort((a, b) =>
+  const stats = [...playerStats(sms, past?.filter((p) => !game || p.game === game)).values()].sort((a, b) =>
     (sort === 'won' ? 0 : sort === 'pct' ? rate(b) - rate(a) : b.ff - b.fa - (a.ff - a.fa)) || b.won - a.won)
   const sum = (s: Stat) => s.kij + s.golden + s.faule + s.phoenix
   const bonus = stats.filter(sum).sort((a, b) => sum(b) - sum(a))
@@ -45,15 +46,15 @@ export default function Sezon() {
           <>
           <p className="tip left">{game ? `Na koniec sezonu puchary za miejsca 1–${PODIUM}.` : `Pierwsza ósemka gra na koniec sezonu w Masters.`}</p>
           <table className={`rank ${game ? '' : 'masters'}`}>
-            <thead><tr><th>Gracz</th><th><abbr title="Rozegrane turnieje">T</abbr></th><th><abbr title="Puchar: wyjścia z grupy">Puch.</abbr></th><th><abbr title="Udział w finale">Finał</abbr></th><th><abbr title="Wygrane turnieje">Wygr.</abbr></th><th className="wide-only">Bonus</th><th>Punkty</th></tr></thead>
+            <thead><tr><th>Gracz</th>{!past && <th><abbr title="Rozegrane turnieje">T</abbr></th>}<th><abbr title="Puchar: wyjścia z grupy">Puch.</abbr></th><th><abbr title="Udział w finale">Finał</abbr></th><th><abbr title="Wygrane turnieje">Wygr.</abbr></th><th className="wide-only">Bonus</th><th>Punkty</th></tr></thead>
             <tbody>{rank.map((r, i) => (
-              <tr key={r.id} className={i < (game ? PODIUM : MASTERS) ? 'in' : ''}><td><i>{i + 1}</i><a href={`#/gracz/${r.id}`}>{nameOf(d, r.id)}</a></td><td>{r.tournaments}</td><td>{r.cups}</td><td>{r.finals}</td><td>{r.titles}</td><td className="wide-only">{r.bonus || '–'}</td><td><b>{points(r.points)}</b></td></tr>
+              <tr key={r.id} className={i < (game ? PODIUM : MASTERS) ? 'in' : ''}><td><i>{i + 1}</i><a href={`#/gracz/${r.id}`}>{nameOf(d, r.id)}</a></td>{!past && <td>{r.tournaments}</td>}<td>{r.cups}</td><td>{r.finals}</td><td>{r.titles}</td><td className="wide-only">{r.bonus || '–'}</td><td><b>{past ? num(r.points) : points(r.points)}</b></td></tr>
             ))}</tbody>
           </table>
           </>
         ) : <p>{game ? `W tym sezonie nie było jeszcze turnieju w ${game}.` : 'Ranking pojawi się po pierwszym meczu turniejowym.'}</p>)}
 
-        {tab === 'turnieje' && (ts.length ? <section>{ts.map((t) => <Card key={t.id} t={t} />)}</section> : <p>W tym sezonie nie było jeszcze turnieju.</p>)}
+        {tab === 'turnieje' && (ts.length ? <section>{ts.map((t) => <Card key={t.id} t={t} />)}</section> : <p>{past ? 'Z tego sezonu są tylko sumy, bez pojedynczych turniejów.' : 'W tym sezonie nie było jeszcze turnieju.'}</p>)}
 
         {tab === 'mecze' && (ms.length ? (
           <>
@@ -63,16 +64,16 @@ export default function Sezon() {
             </select>
             <MatchList ms={shown} />
           </>
-        ) : <p>Nie ma jeszcze rozegranych meczów.</p>)}
+        ) : <p>{past ? 'Z tego sezonu są tylko sumy, bez pojedynczych meczów.' : 'Nie ma jeszcze rozegranych meczów.'}</p>)}
 
-        {tab === 'statystyki' && (sms.length ? (
+        {tab === 'statystyki' && (stats.length ? (
           <>
-            <dl className="facts">
+            {!past && <dl className="facts">
               <div><dt>Mecze</dt><dd>{sms.length}</dd></div>
               <div><dt>Partie</dt><dd>{frames}</dd></div>
               {timedFrames > 0 && <div><dt>Średnia partia</dt><dd>{minutes(time / timedFrames)}</dd></div>}
               {timed.length > 0 && <div><dt>Średni mecz</dt><dd>{minutes(time / timed.length)}</dd></div>}
-            </dl>
+            </dl>}
             <Tabs label="Sortuj według" value={sort} options={[['pct', 'Skuteczność'], ['won', 'Wygrane'], ['frames', 'Bilans partii']]} onChange={setSort} />
             <table>
               <thead><tr><th>Gracz</th><th><abbr title="Mecze: wygrane, remisy i przegrane">W–R–P</abbr></th><th><abbr title="Procent wygranych partii">%</abbr></th><th>Partie</th><th><abbr title="Bilans partii">+/−</abbr></th></tr></thead>
@@ -113,10 +114,11 @@ function MatchList({ ms }: { ms: Match[] }) {
 export function Gracz({ id }: { id: Id }) {
   const d = useData()
   const p = d.players[id]
-  const [scope, setScope] = useState<'sezon' | 'all'>('sezon')
+  const [scope, setScope] = useState<'sezon' | 'all'>(() => (Object.values(d.matches).some((m) => m.seasonId === d.activeSeason && m.players.includes(id)) ? 'sezon' : 'all'))
   if (!p) return <><Header title="Nie ma takiego gracza" back="gracze" /><main /></>
   const ms = finished(Object.values(d.matches).filter((m) => m.players.includes(id) && (scope === 'all' || m.seasonId === d.activeSeason)))
-  const s = playerStats(ms).get(id)
+  const past = Object.values(d.seasons).filter((x) => scope === 'all' || x.id === d.activeSeason).flatMap((x) => x.past ?? [])
+  const s = playerStats(ms, past).get(id)
   const ranks = [undefined, ...GAMES].flatMap((g) => {
     const rank = ranking(d, d.activeSeason, g), pos = rank.findIndex((r) => r.id === id)
     return pos < 0 ? [] : [{ ...rank[pos], name: g ?? 'Wspólny', place: pos + 1, of: rank.length, pts: rank[pos].points }]
@@ -144,8 +146,8 @@ export function Gracz({ id }: { id: Id }) {
               {s.drawn > 0 && <div><dt>Remisy</dt><dd>{s.drawn}</dd></div>}
               <div><dt>Wygrane partie</dt><dd>{pct(s.ff, s.ff + s.fa)}</dd></div>
               <div><dt>Partie</dt><dd>{s.ff}:{s.fa}</dd></div>
-              <div><dt>Najdłuższa seria</dt><dd>{s.bestStreak}</dd></div>
-              <div><dt>Mecze o jedną partię</dt><dd>{s.decidersWon} z {s.deciders}</dd></div>
+              {ms.length > 0 && <><div><dt>Najdłuższa seria</dt><dd>{s.bestStreak}</dd></div>
+              <div><dt>Mecze o jedną partię</dt><dd>{s.decidersWon} z {s.deciders}</dd></div></>}
               {([['Partie z kija', s.kij], ['Golden break', s.golden], ['Wygrane na faule', s.faule], ['Feniksy', s.phoenix]] as const).map(([l, n]) => n > 0 && <div key={l}><dt>{l}</dt><dd>{n}</dd></div>)}
               {s.timed > 0 && <div><dt>Średni mecz</dt><dd>{minutes(s.timeMs / s.timed)}</dd></div>}
             </dl>
@@ -158,7 +160,7 @@ export function Gracz({ id }: { id: Id }) {
                 </table>
               </section>
             )}
-            <section>
+            {ms.length > 0 && <section>
               <h2>Pojedynki</h2>
               <table>
                 <thead><tr><th>Rywal</th><th><abbr title="Wygrane, remisy i przegrane">W–R–P</abbr></th><th>Partie</th></tr></thead>
@@ -166,7 +168,7 @@ export function Gracz({ id }: { id: Id }) {
                   <tr key={o}><td><a href={`#/gracz/${o}`}>{nameOf(d, o)}</a></td><td>{r.w}–{r.r}–{r.l}</td><td>{r.ff}:{r.fa}</td></tr>
                 ))}</tbody>
               </table>
-            </section>
+            </section>}
             <MatchList ms={ms} />
           </>
         )}
