@@ -10,7 +10,7 @@ export function Gracze() {
   const [edit, setEdit] = useState<Player | null>(null)
   const stats = playerStats(Object.values(d.matches))
   const list = Object.values(d.players).sort((a, b) => Number(!!a.archived) - Number(!!b.archived) || a.name.localeCompare(b.name, 'pl'))
-  const used = (id: string) => Object.values(d.matches).some((m) => m.players.includes(id)) || Object.values(d.tournaments).some((t) => t.groups.flat().includes(id))
+  const used = (id: string) => Object.values(d.matches).some((m) => m.players.includes(id)) || Object.values(d.tournaments).some((t) => t.groups.flat().includes(id) || t.waiting?.includes(id))
   const save = (p: Player) => update((x) => ({ players: { ...x.players, [p.id]: p } }))
   const clash = edit && list.some((p) => p.id !== edit.id && p.name.toLocaleLowerCase('pl') === edit.name.trim().toLocaleLowerCase('pl'))
   return (

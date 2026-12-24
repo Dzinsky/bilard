@@ -186,6 +186,51 @@ describe('stoły', () => {
     const playing = ms.filter(L.isLive).flatMap((m) => m.players)
     expect(new Set(playing).size).toBe(playing.length)
   })
+  /** Rozgrywa grupy na własnych stołach i ustawia drabinkę. */
+  const bracket = () => {
+    const g = L.groupMatches(t, S).map((m) => win(L.act.start(m, 0, m.group + 1), m.players[0]! < m.players[1]! ? 0 : 1))
+    return [...g, ...L.bracketMatches({ ...t, thirdPlace: false }, L.koPositions(t, g), S, 100)]
+  }
+  const ko = (ms: Match[], round: number, slot: number) => ms.find((m) => m.stage === 'ko' && m.round === round && m.slot === slot)!
+  const end = (ms: Match[], round: number, slot: number, w: Side) => L.propagate(ms.map((m) => (m === ko(ms, round, slot) ? win(m, w) : m)))
+  const up = (ms: Match[]) => L.nextUp(t, ms).map((x) => [x.table, x.m.round, x.m.slot])
+  it('ćwierćfinały: A i B na stołach 3 i 4, C i D na 1 i 2', () => {
+    const x = L.nextUp(t, bracket())
+    expect(x.map((u) => [u.table, u.m.players.map((p) => p![0]).sort().join('')])).toEqual([[1, 'cd'], [2, 'cd'], [3, 'ab'], [4, 'ab']])
+  })
+  it('półfinał czeka na nowy dla obu graczy stół, a gdy go nie ma, bierze najmniej ograny', () => {
+    let ms = start(bracket())
+    ms = end(end(ms, 0, 0, 0), 0, 1, 0) // A1 (stoły 1, 3) i C1 (3, 1): nowe są 2 i 4, oba zajęte
+    expect(L.waitsFor(t, ms, ko(ms, 1, 0))).toEqual([2, 4])
+    expect(up(ms)).toEqual([])
+    expect([1, 3]).toContain(L.tableFor(t, ms, ko(ms, 1, 0))) // ręcznie można zacząć od razu
+    ms = end(ms, 0, 2, 0) // zwalnia się 4
+    expect(up(ms)).toEqual([[4, 1, 0]])
+    ms = end(ms, 0, 3, 0)
+    ms = start(ms)
+    for (const s of [0, 1]) {
+      const m = ko(ms, 1, s)
+      expect(ms.some((x) => x !== m && x.table === m.table && x.players.some((p) => m.players.includes(p)))).toBe(false)
+    }
+    ms = end(end(ms, 1, 0, 0), 1, 1, 0)
+    expect(up(ms).length).toBe(1)
+  })
+  it('wynik wpisany ręcznie liczy się jak mecz na stole grupy', () => {
+    const own = bracket(), hand = own.map((m) => (m.stage === 'group' ? { ...m, table: null, startedAt: null } : m))
+    const semi = (ms: Match[]) => { ms = start(ms); for (let s = 0; s < 4; s++) ms = end(ms, 0, s, 0); return up(ms) }
+    expect(semi(hand)).toEqual(semi(own))
+  })
+  it('każdy wynik ćwierćfinałów: półfinał jest na nowym stole zawsze, gdy taki istnieje i nie chcą go oba', () => {
+    for (let k = 0; k < 16; k++) {
+      let ms = start(bracket())
+      for (let s = 0; s < 4; s++) ms = end(ms, 0, s, ((k >> s) & 1) as Side)
+      const u = L.nextUp(t, ms)
+      expect(u.length).toBe(2)
+      const fresh = (m: Match) => [1, 2, 3, 4].filter((n) => !ms.some((x) => x.table === n && x.players.some((p) => m.players.includes(p))))
+      const f = u.map((x) => fresh(x.m)), can = new Set(f.flat()).size >= 2
+      u.forEach((x, i) => { if (f[i].length && (can || !f[1 - i].length)) expect(f[i]).toContain(x.table) })
+    }
+  })
   it('cały turniej da się rozegrać z samych podpowiedzi, przy każdej liczbie stołów i graczy', () => {
     for (let n = L.MIN_PLAYERS; n <= L.MAX_PLAYERS; n++) for (const tables of [1, 2, 3, 4, 5]) {
       const x = T({ tables, groups: L.drawGroups(ids(n), L.groupCount(n)) })
@@ -287,6 +332,59 @@ describe('wartość meczów', () => {
     expect(L.matchPoints(L.act.manual(m, [2, 0], 1))).toEqual([3, 0]) // na czas
     expect(L.matchPoints(L.act.manual(m, [1, 1], 1))).toEqual([2, 2])
     expect(L.matchPoints(L.act.walkover(m, 1, 1))).toEqual([0, 4])
+  })
+})
+
+describe('losowanie i dwie tury', () => {
+  const low = (m: Match) => (m.players[0]! < m.players[1]! ? 0 : 1) as Side
+  it('każdy ma równą szansę na każdą grupę', () => {
+    const n = 8000, hits = Array.from({ length: 16 }, () => [0, 0, 0, 0])
+    for (let i = 0; i < n; i++) L.drawGroups(ids(16), 4).forEach((g, k) => g.forEach((id) => hits[Number(id.slice(1))][k]++))
+    for (const h of hits.flat()) expect(Math.abs(h / n - 0.25)).toBeLessThan(0.03) // ponad 6 odchyleń standardowych
+  })
+  it('8 osób na 18:00 trafia po 2 do grupy, a 8 z 19:00 dopełnia do 4', () => {
+    const t = T({ groups: L.drawGroups(ids(8), 4), waiting: ids(16).slice(8) })
+    expect(t.groups.map((g) => g.length)).toEqual([2, 2, 2, 2])
+    let ms = L.groupMatches(t, S)
+    expect(ms.length).toBe(4)
+    expect(ms.every((m) => m.value === 5)).toBe(true) // od razu jak dla pełnej grupy
+    expect(L.nextUp({ ...t, tables: 4 }, ms).map((x) => x.table)).toEqual([1, 2, 3, 4])
+    ms = playAll(ms, low)
+    expect(L.status(t, ms)).toBe('groups') // czeka na drugą turę
+    expect(L.pendingShootouts(t, ms)).toEqual([])
+    const x = L.addWave(t, ms, L.drawInto(t.groups, t.waiting!), S)
+    expect(x.t.groups.map((g) => g.length)).toEqual([4, 4, 4, 4])
+    x.t.groups.forEach((g, i) => expect(g.slice(0, 2)).toEqual(t.groups[i]))
+    expect(x.ms.slice(0, 4)).toEqual(ms)
+    expect(x.ms.length).toBe(24)
+    const pairs = x.ms.map((m) => [...m.players].sort().join())
+    expect(new Set(pairs).size).toBe(24)
+    // pierwsze nowe mecze: nowi gracze ze sobą
+    expect(L.nextUp({ ...x.t, tables: 4 }, x.ms).every((u) => u.m.players.every((p) => t.waiting!.includes(p!)))).toBe(true)
+    expect(L.status(x.t, playAll(x.ms, low))).toBe('draw')
+  })
+  it('każdy podział na tury, także z nieobecnymi, daje równe grupy, komplet par i 30 pkt do zdobycia', () => {
+    for (let n = 6; n <= 16; n++) for (let first = 1; first < n; first++) for (const came of [n, Math.max(first, n - 2)]) {
+      const k = L.groupCount(n), t = T({ groups: L.drawGroups(ids(first), k), waiting: ids(n).slice(first) })
+      if (came < 2 * k) continue
+      const x = L.addWave(t, L.groupMatches(t, S), L.drawInto(t.groups, ids(came).slice(first)), S)
+      const sizes = x.t.groups.map((g) => g.length)
+      expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1)
+      x.t.groups.forEach((g, i) => {
+        const gm = x.ms.filter((m) => m.group === i)
+        expect(new Set(gm.map((m) => [...m.players].sort().join())).size).toBe((g.length * (g.length - 1)) / 2)
+        expect(gm.length).toBe((g.length * (g.length - 1)) / 2)
+        expect(gm[0].value! * (g.length - 1) + 5 * (k === 4 ? 3 : 2)).toBeCloseTo(30)
+        expect(new Set(gm.map((m) => m.value)).size).toBe(1)
+      })
+      expect(new Set(x.ms.map((m) => m.order)).size).toBe(x.ms.length)
+    }
+  })
+  it('losy na sali: grupa zamyka się, gdy jest pełna', () => {
+    expect(L.canPlace([2, 1, 2, 2], 0, 8)).toBe(false)
+    expect(L.canPlace([2, 1, 2, 2], 1, 8)).toBe(true)
+    expect(L.canPlace([3, 3, 3, 3], 2, 13)).toBe(true)
+    expect(L.canPlace([4, 3, 3, 2], 2, 13)).toBe(false)
   })
 })
 

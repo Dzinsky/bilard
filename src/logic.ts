@@ -4,7 +4,10 @@ import type { Bonus, Data, Game, Id, Match, Result, Settings, Side, Stage, Tourn
 
 export const uid = (): Id => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
-export function shuffle<T>(xs: readonly T[], rnd: () => number = Math.random): T[] {
+/** Liczba losowa z generatora kryptograficznego, 0 ≤ x < 1. */
+export const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
+
+export function shuffle<T>(xs: readonly T[], rnd: () => number = random): T[] {
   const a = [...xs]
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1))
@@ -31,10 +34,23 @@ export const MAX_POINTS = 30
 export const groupValue = (size: number, groups: number, advance: number) =>
   (MAX_POINTS - KO_VALUE * Math.ceil(Math.log2(groups * advance))) / (size - 1)
 
-export function drawGroups(ids: Id[], count: number, rnd?: () => number): Id[][] {
-  const groups: Id[][] = Array.from({ length: count }, () => [])
-  shuffle(ids, rnd).forEach((id, i) => groups[i % count].push(id))
-  return groups
+/** Dolosowuje graczy do grup tak, żeby grupy były równe (różnica najwyżej 1). Obecni zostają na miejscach. */
+export function drawInto(groups: Id[][], ids: Id[], rnd?: () => number): Id[][] {
+  const out = groups.map((g) => [...g])
+  for (const id of shuffle(ids, rnd)) {
+    const min = Math.min(...out.map((g) => g.length))
+    shuffle(out.filter((g) => g.length === min), rnd)[0].push(id)
+  }
+  return out
+}
+export const drawGroups = (ids: Id[], count: number, rnd?: () => number): Id[][] =>
+  drawInto(Array.from({ length: count }, () => []), ids, rnd)
+
+/** Czy do grupy g można dołożyć osobę, żeby przy total graczach grupy wyszły równe. */
+export function canPlace(sizes: number[], g: number, total: number): boolean {
+  const low = Math.floor(total / sizes.length), extra = total % sizes.length
+  if (sizes[g] < low) return true
+  return sizes[g] === low && sizes.filter((n) => n > low).length < extra
 }
 
 /** Każdy z każdym, metodą kołową. Zwraca kolejki par. */
@@ -70,8 +86,15 @@ const base = (t: Tournament, stage: Stage) => ({
   raceTo: stage === 'group' ? t.raceGroup : t.raceKo,
 })
 
+/** Wielkość grup razem z drugą turą, która jeszcze nie jest dolosowana. */
+export function expectedSizes(t: Tournament): number[] {
+  const n = t.groups.map((g) => g.length)
+  for (let i = 0; i < (t.waiting?.length ?? 0); i++) n[n.indexOf(Math.min(...n))]++
+  return n
+}
+
 export const valueOf = (t: Tournament, g: number) =>
-  t.format === 'groups+ko' ? groupValue(t.groups[g].length, t.groups.length, t.advance) : KO_VALUE
+  t.format === 'groups+ko' ? groupValue(expectedSizes(t)[g], t.groups.length, t.advance) : KO_VALUE
 
 export function groupMatches(t: Tournament, s: Settings): Match[] {
   const byGroup = t.groups.map(roundRobin)
@@ -142,6 +165,23 @@ export function bonusPoints(m: Match): [number, number] {
 /** Porównanie sum punktów bez błędów zaokrągleń. */
 const byPoints = (a: number, b: number) => (Math.abs(a - b) < 1e-6 ? 0 : b - a)
 
+/** Dołącza drugą turę: nowe mecze i wartości meczów, bez ruszania rozegranych i trwających. */
+export function addWave(t: Tournament, ms: Match[], groups: Id[][], s: Settings): { t: Tournament; ms: Match[] } {
+  const next: Tournament = { ...t, groups, waiting: undefined }
+  const old = ms.map((m) => (m.stage === 'group' ? { ...m, value: valueOf(next, m.group) } : m))
+  const played = (g: number, [a, b]: [Id, Id]) => old.some((m) => m.stage === 'group' && m.group === g && m.players.includes(a) && m.players.includes(b))
+  // Najpierw kolejki, w których część par już grała: tam nowi grają ze sobą.
+  const byGroup = groups.map((ids, g) => roundRobin(ids)
+    .map((round) => ({ done: round.filter((p) => played(g, p)).length, left: round.filter((p) => !played(g, p)) }))
+    .sort((a, b) => b.done - a.done).map((x) => x.left).filter((x) => x.length))
+  const added: Match[] = []
+  const from = Math.max(-1, ...old.map((m) => m.order)) + 1, round0 = Math.max(-1, ...old.map((m) => m.round)) + 1
+  for (let r = 0; r < Math.max(...byGroup.map((x) => x.length)); r++)
+    byGroup.forEach((rounds, g) => rounds[r]?.forEach((pair, slot) =>
+      added.push(newMatch({ ...base(next, 'group'), group: g, round: round0 + r, slot, order: from + added.length, players: [...pair], value: valueOf(next, g) }, s))))
+  return { t: next, ms: [...old, ...added] }
+}
+
 export interface Row { id: Id; pts: number; played: number; won: number; drawn: number; lost: number; ff: number; fa: number }
 
 function groupRows(ids: Id[], matches: Match[]): Row[] {
@@ -202,7 +242,7 @@ export const standings = (t: Tournament, ms: Match[], g: number): Row[] => group
 
 /** Remisy w rozegranych grupach, które decydują o awansie albo o miejscu w drabince. Kto zrezygnował, nie strzela. */
 export function pendingShootouts(t: Tournament, ms: Match[]): { group: number; ids: Id[] }[] {
-  if (t.format !== 'groups+ko') return []
+  if (t.format !== 'groups+ko' || t.waiting?.length) return []
   return t.groups.flatMap((ids, group) => {
     const gm = inGroup(ms, group)
     if (gm.some((m) => m.winner === null)) return []
@@ -459,7 +499,7 @@ export type Status = 'groups' | 'draw' | 'ko' | 'done'
 export function status(t: Tournament, ms: Match[]): Status {
   const g = ms.filter((m) => m.stage === 'group'), ko = ms.filter((m) => m.stage === 'ko' || m.stage === 'third')
   if (ko.length) return ko.every((m) => m.winner !== null) ? 'done' : 'ko'
-  if (g.some((m) => m.winner === null)) return 'groups'
+  if (t.waiting?.length || g.some((m) => m.winner === null)) return 'groups'
   return t.format === 'groups' ? 'done' : 'draw'
 }
 
@@ -487,6 +527,50 @@ function freeTables(t: Tournament, ms: Match[]): number[] {
   return Array.from({ length: t.tables }, (_, i) => i + 1).filter((n) => !used.has(n))
 }
 
+const isKo = (m: Match) => m.stage === 'ko' || m.stage === 'third'
+
+/** Ćwierćfinały po 4 grupach: A i B grają na stołach 3 i 4, C i D na 1 i 2. Kolejność jak w koPositions. */
+const QF_TABLES = [3, 1, 4, 2]
+
+/** Stół, na którym mecz się odbył; przy wyniku wpisanym ręcznie przyjmuje stół grupy. */
+function playedOn(t: Tournament, m: Match): number | null {
+  if (m.startedAt === null && (m.winner === null || m.walkover)) return null
+  return m.table ?? (m.stage === 'group' ? homeTable(t, m.group) : null)
+}
+
+/** Jak bardzo stół nie pasuje do meczu drabinki: najpierw ilu graczy już na nim grało, potem ile razy. */
+function koCost(t: Tournament, ms: Match[], m: Match, table: number): number {
+  if (m.stage === 'ko' && m.round === 0 && t.format === 'groups+ko' && t.groups.length === 4 && t.tables >= 4)
+    return table === QF_TABLES[m.slot] ? 0 : 100
+  const games = m.players.map((p) => ms.filter((x) => x !== m && playedOn(t, x) === table && x.players.includes(p)).length)
+  return games.filter(Boolean).length * 100 + games[0] + games[1]
+}
+
+/** Nowe dla obu graczy stoły, na które warto zaczekać: wszystkie są zajęte, a któryś przez poprzednią rundę. */
+export function waitsFor(t: Tournament, ms: Match[], m: Match): number[] {
+  if (!isKo(m) || m.round === 0 || m.startedAt !== null || m.winner !== null || !m.players.every(Boolean)) return []
+  const free = freeTables(t, ms)
+  const fresh = Array.from({ length: t.tables }, (_, i) => i + 1).filter((n) => koCost(t, ms, m, n) === 0)
+  if (fresh.some((n) => free.includes(n))) return []
+  return fresh.filter((n) => ms.some((x) => isLive(x) && x.table === n && isKo(x) && x.round < m.round))
+}
+
+/** Rozdziela wolne stoły między mecze drabinki tak, żeby razem pasowały najlepiej. */
+function koTables(t: Tournament, ms: Match[], waiting: Match[]): { m: Match; table: number }[] {
+  const free = freeTables(t, ms), list = waiting.filter((m) => !waitsFor(t, ms, m).length).slice(0, free.length)
+  const options = list.map((m) => free.map((table) => ({ m, table, cost: koCost(t, ms, m, table) }))
+    .sort((a, b) => a.cost - b.cost || a.table - b.table).slice(0, list.length))
+  let best: { m: Match; table: number }[] = [], low = Infinity
+  const go = (i: number, sum: number, taken: { m: Match; table: number }[]) => {
+    if (sum >= low) return
+    if (i === list.length) { low = sum; best = taken; return }
+    for (const { m, table, cost } of options[i])
+      if (!taken.some((x) => x.table === table)) go(i + 1, sum + cost, [...taken, { m, table }])
+  }
+  go(0, 0, [])
+  return best
+}
+
 /**
  * Kto ma teraz podejść i do którego stołu. Każda grupa gra na swoim stole;
  * gdy nie ma już czekających meczów, jej stół dostaje grupa, której zostało ich najwięcej.
@@ -495,6 +579,8 @@ export function nextUp(t: Tournament, ms: Match[]): { m: Match; table: number }[
   const out: { m: Match; table: number }[] = []
   const busy = new Set<Id>()
   let waiting = queue(ms).filter((x) => x.ready).map((x) => x.m)
+  // Drabinka powstaje dopiero po grupach, więc oba rodzaje meczów nie mieszają się w kolejce.
+  if (waiting.some(isKo)) return koTables(t, ms, waiting.filter(isKo)).sort((x, y) => x.table - y.table)
   /** Ile meczów grupy czeka jeszcze bez stołu. */
   const left = (g: number) => ms.filter((m) => m.stage === 'group' && m.group === g && m.winner === null && !isLive(m) && !out.some((x) => x.m === m)).length
   const take = (table: number, ok: (m: Match) => boolean) => {
@@ -519,6 +605,7 @@ export function nextUp(t: Tournament, ms: Match[]): { m: Match; table: number }[
 /** Stół dla meczu, który ktoś chce zacząć: podpowiedziany, potem stół grupy, potem dowolny wolny. */
 export function tableFor(t: Tournament, ms: Match[], m: Match): number | null {
   const free = freeTables(t, ms), home = m.stage === 'group' ? homeTable(t, m.group) : null
+  if (isKo(m)) free.sort((x, y) => koCost(t, ms, m, x) - koCost(t, ms, m, y) || x - y)
   return nextUp(t, ms).find((x) => x.m.id === m.id)?.table ?? (home && free.includes(home) ? home : free[0] ?? null)
 }
 

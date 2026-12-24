@@ -213,3 +213,11 @@ td b { font-weight: 600 }
 .bonus[aria-pressed=true] { background: var(--yellow); border-color: var(--yellow); color: #17130a }
 .frames li { align-items: center }
 summary { min-height: 44px; display: flex; align-items: center; color: var(--mute); cursor: pointer; text-decoration: underline; text-underline-offset: 3px }
+.chips small { margin-left: 7px; color: inherit; opacity: .8 }
+.chips .late { background: #e9eef3; border-color: #e9eef3; color: #0c1622 }
+.group button:disabled { opacity: .75 }
+.lots { list-style: none; padding: 0 }
+.lots li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line) }
+.lots span { min-width: 0; overflow-wrap: anywhere }
+.lots div { display: flex; gap: 6px; flex: none }
+.lots button { width: 44px; min-height: 44px; padding: 0 }

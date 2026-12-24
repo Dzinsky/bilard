@@ -42,11 +42,16 @@ Finał sezonu dla pierwszej ósemki rankingu wspólnego. Ranking pokazuje już l
 - czy za nieobecnego wchodzi 9. miejsce
 - co przy równych punktach na miejscach 8–9 i przy pucharach (teraz: wygrane turnieje, potem podia)
 
+## Pomysł: aplikacja u każdego gracza
+
+- Każdy ma aplikację na swoim telefonie i własny login.
+- Konto zawodnika: podgląd swoich wyników, statystyk i miejsca w rankingach.
+- Zapisy na turniej przez aplikację, z wyborem tury: 18:00 albo 19:00.
+- Wymaga wspólnej bazy. Trzeba będzie zdecydować, jak konta mają się do kodu klubu przy wpisywaniu wyników.
+
 ## Pytania bez odpowiedzi
 
 - Nierówne grupy, np. przy 15 osobach: teraz w czwórce mecz jest za 5, a w trójce za 7,5. Czy tak ma być?
-- Losowanie grup: w pełni losowe czy najlepsi z rankingu w różnych grupach?
-- Spóźnialscy: czy dopisywać gracza po starcie turnieju?
 
 ## Na końcu
 

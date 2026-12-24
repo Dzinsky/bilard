@@ -30,6 +30,8 @@ export interface Tournament {
   raceGroup: number
   raceKo: number
   limitMin: number // limit meczu w grupie, 0 = bez limitu; drabinka zawsze bez
+  second?: Id[] // zapisani na drugą turę (19:00)
+  waiting?: Id[] // druga tura jeszcze niedolosowana; brak = skład pełny
   withdrawn?: Id[] // zrezygnowali w trakcie
   shootouts?: Id[][] // rozegrane shoot-outy: kolejność graczy, od najlepszego
   tables: number
