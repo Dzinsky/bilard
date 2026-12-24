@@ -49,6 +49,7 @@ function Board({ m }: { m: Match }) {
   const now = useNow(200, live && (m.runningSince !== null || m.shot.endsAt !== null))
   const all = m.tournamentId ? tMatches(d, m.tournamentId) : [m]
   const [menu, setMenu] = useState(false)
+  const [first, setFirst] = useState<Side | null>(null) // kto rozbija; trzeba wskazać przed startem
   useWakeLock(live)
   useSignals(m, now, d.settings.sound)
 
@@ -125,17 +126,17 @@ function Board({ m }: { m: Match }) {
           {!known ? <p>Gracze pojawią się tu, gdy skończą się wcześniejsze mecze.</p> : (
             <>
               <div className="field">
-                <span>Kto rozbija pierwszy?</span>
-                <div className="tabs">
-                  {([0, 1] as Side[]).map((s) => <button key={s} type="button" aria-pressed={m.breaker === s} onClick={() => set((x) => ({ ...x, breaker: s }))}>{names[s]}</button>)}
+                <h2>Kto rozbija?</h2>
+                <div className="row break">
+                  {([0, 1] as Side[]).map((s) => <button key={s} type="button" aria-pressed={first === s} onClick={() => setFirst(s)}><i className="cue" />{names[s]}</button>)}
                 </div>
               </div>
               {busy && <p className="warn">{nameOf(d, busy)} gra teraz inny mecz.</p>}
               {m.tournamentId && !free && <p className="warn">Wszystkie stoły są zajęte.</p>}
               {!busy && offHome && <p className="warn">Stół {offHome} tej grupy jest zajęty.</p>}
-              <button type="button" className="primary wide big" disabled={!!busy}
-                onClick={() => set((x) => startMatch(d, x, all, Date.now()))}>
-                Rozpocznij mecz{free ? ` na stole ${free}` : ''}
+              <button type="button" className="primary wide big" disabled={!!busy || first === null}
+                onClick={() => set((x) => startMatch(d, { ...x, breaker: first! }, all, Date.now()))}>
+                {first === null ? 'Wskaż, kto rozbija' : `Rozpocznij mecz${free ? ` na stole ${free}` : ''}`}
               </button>
             </>
           )}

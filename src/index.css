@@ -199,3 +199,6 @@ main > section > p + .row { margin-top: 12px }
 td b { font-weight: 600 }
 .rules { padding-left: 20px; margin-bottom: 6px }
 .so { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--mute) }
+.field h2 { margin: 0 }
+.break button { min-height: 60px; gap: 10px }
+.break [aria-pressed=false] .cue { visibility: hidden }
