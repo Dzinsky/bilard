@@ -18,6 +18,19 @@ W drabince sprawa jest prosta: rywal wygrywa walkowerem, jak do zera.
 
 W kodzie jest gotowa pierwsza wersja (`withdraw` w `src/logic.ts`), a jej przycisk jest wyłączony.
 
+## Shot clock i granie na czas
+
+Do tej pory nie używaliśmy shot clocka. W aplikacji jest, ale domyślnie wyłączony.
+
+Ryzyko: gdy zbliża się koniec limitu w grupie, prowadzący albo słabszy gracz przy remisie może specjalnie przedłużać.
+Kłopot z shot clockiem: potrzebna jest osoba, która go obsługuje, i nie wiadomo, jak zrobić to uczciwie.
+
+Pomysły do rozważenia:
+- bez shot clocka: po upływie czasu zawsze dogrywa się rozpoczętą partię
+- shot clock tylko na ostatnie minuty meczu, na prośbę gracza; obsługuje ktoś, kto akurat nie gra
+- bez obsługi, jak zegar szachowy: każdy po swoim uderzeniu sam dotyka telefonu przy stole
+- ile sekund, i czy po rozbiciu dłużej
+
 ## Masters
 
 Finał sezonu dla pierwszej ósemki rankingu wspólnego. Ranking pokazuje już linię awansu. Do ustalenia:
@@ -31,7 +44,6 @@ Finał sezonu dla pierwszej ósemki rankingu wspólnego. Ranking pokazuje już l
 - Losowanie grup: w pełni losowe czy najlepsi z rankingu w różnych grupach?
 - Spóźnialscy: czy dopisywać gracza po starcie turnieju?
 - Koniec czasu w trakcie partii: dogrywać czy przerywać? Teraz można jedno i drugie.
-- Shot clock po rozbiciu: 30 sekund czy dłużej?
 
 ## Na końcu
 
