@@ -1,5 +1,5 @@
 // Czysta logika turnieju: bez React i bez zapisu danych.
-import type { Data, Id, Match, Result, Settings, Side, Stage, Tournament } from './types'
+import type { Data, Game, Id, Match, Result, Settings, Side, Stage, Tournament } from './types'
 
 export const uid = (): Id => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
@@ -55,7 +55,7 @@ export function newMatch(m: NewMatch, s: Pick<Settings, 'shotSec' | 'extSec'>): 
 }
 
 const base = (t: Tournament, stage: Stage) => ({
-  tournamentId: t.id, seasonId: t.seasonId, game: t.game, limitMin: t.limitMin, stage,
+  tournamentId: t.id, seasonId: t.seasonId, game: t.game, limitMin: stage === 'group' ? t.limitMin : 0, stage,
   raceTo: stage === 'group' ? t.raceGroup : t.raceKo,
 })
 
@@ -88,11 +88,10 @@ const byPoints = (a: number, b: number) => (Math.abs(a - b) < 1e-6 ? 0 : b - a)
 
 export interface Row { id: Id; pts: number; played: number; won: number; drawn: number; lost: number; ff: number; fa: number }
 
-/** Tabela: punkty, mecze bezpośrednie, bilans partii, wygrane partie, na końcu kolejność losowania. */
-export function standings(ids: Id[], matches: Match[]): Row[] {
+function groupRows(ids: Id[], matches: Match[]): Row[] {
   const rows = new Map(ids.map((id) => [id, { id, pts: 0, played: 0, won: 0, drawn: 0, lost: 0, ff: 0, fa: 0 } as Row]))
-  const done = matches.filter((m) => m.winner !== null && !m.bye)
-  for (const m of done)
+  for (const m of matches) {
+    if (m.winner === null || m.bye) continue
     for (const s of [0, 1] as Side[]) {
       const r = rows.get(m.players[s]!)
       if (!r) continue
@@ -104,14 +103,54 @@ export function standings(ids: Id[], matches: Match[]): Row[] {
       r.ff += m.score[s]
       r.fa += m.score[1 - s]
     }
-  const all = [...rows.values()]
-  const tied = (a: Row, b: Row) => byPoints(a.pts, b.pts) === 0
-  const direct = (r: Row) => {
-    const rivals = new Set(all.filter((x) => tied(x, r)).map((x) => x.id))
-    return done.filter((m) => winnerOf(m) === r.id && rivals.has(loserOf(m)!)).length
   }
-  return all.sort((a, b) =>
-    byPoints(a.pts, b.pts) || direct(b) - direct(a) || b.ff - b.fa - (a.ff - a.fa) || b.ff - a.ff || ids.indexOf(a.id) - ids.indexOf(b.id))
+  return [...rows.values()]
+}
+
+const samePlayers = (a: Id[], b: Id[]) => a.length === b.length && a.every((id) => b.includes(id))
+
+/**
+ * Tabela: punkty, potem mecze bezpośrednie (punkty z meczów między remisującymi), potem shoot-out.
+ * ties: remisy, których nic jeszcze nie rozstrzygnęło; do tego czasu stoją według bilansu partii.
+ */
+export function groupTable(ids: Id[], matches: Match[], shootouts: Id[][] = []): { rows: Row[]; ties: { ids: Id[]; from: number }[] } {
+  const all = groupRows(ids, matches)
+  const ties: { ids: Id[]; from: number }[] = []
+  const rows: Row[] = []
+  /** Dzieli na części o równych punktach, od najlepszej. */
+  const split = (rs: Row[], pts: (r: Row) => number): Row[][] => {
+    const out: Row[][] = []
+    for (const x of [...rs].sort((a, b) => byPoints(pts(a), pts(b))))
+      if (out.length && byPoints(pts(out.at(-1)![0]), pts(x)) === 0) out.at(-1)!.push(x)
+      else out.push([x])
+    return out
+  }
+  const settle = (tied: Row[]) => {
+    if (tied.length === 1) return void rows.push(tied[0])
+    const set = tied.map((r) => r.id)
+    const direct = new Map(groupRows(set, matches.filter((m) => m.players.every((p) => set.includes(p!)))).map((r) => [r.id, r.pts]))
+    const parts = split(tied, (r) => direct.get(r.id)!)
+    if (parts.length > 1) return parts.forEach(settle)
+    const so = shootouts.find((x) => samePlayers(x, set))
+    if (so) return void rows.push(...[...tied].sort((a, b) => so.indexOf(a.id) - so.indexOf(b.id)))
+    ties.push({ ids: set, from: rows.length })
+    rows.push(...[...tied].sort((a, b) => b.ff - b.fa - (a.ff - a.fa) || b.ff - a.ff || ids.indexOf(a.id) - ids.indexOf(b.id)))
+  }
+  split(all, (r) => r.pts).forEach(settle)
+  return { rows, ties }
+}
+
+const inGroup = (ms: Match[], g: number) => ms.filter((m) => m.stage === 'group' && m.group === g)
+export const standings = (t: Tournament, ms: Match[], g: number): Row[] => groupTable(t.groups[g], inGroup(ms, g), t.shootouts).rows
+
+/** Remisy w rozegranych grupach, które decydują o awansie albo o miejscu w drabince. */
+export function pendingShootouts(t: Tournament, ms: Match[]): { group: number; ids: Id[] }[] {
+  if (t.format !== 'groups+ko') return []
+  return t.groups.flatMap((ids, group) => {
+    const gm = inGroup(ms, group)
+    if (gm.some((m) => m.winner === null)) return []
+    return groupTable(ids, gm, t.shootouts).ties.filter((x) => x.from < t.advance).map((x) => ({ group, ids: x.ids }))
+  })
 }
 
 // ---------- Drabinka ----------
@@ -125,7 +164,7 @@ export function seedOrder(size: number): number[] {
 
 /** Awansujący w kolejności rozstawienia: najpierw zwycięzcy grup, potem drudzy itd. */
 export function qualifiers(t: Tournament, matches: Match[]): { id: Id; group: number }[] {
-  const tables = t.groups.map((g, i) => standings(g, matches.filter((m) => m.stage === 'group' && m.group === i)))
+  const tables = t.groups.map((_, i) => standings(t, matches, i))
   const per = (r: Row, v: number) => (r.played ? v / r.played : 0) // grupy mogą być nierówne
   const out: { id: Id; group: number }[] = []
   for (let place = 0; place < t.advance; place++)
@@ -173,7 +212,7 @@ export function placeInBracket(q: { id: Id; group: number }[]): (Id | null)[] {
 /** Pierwsza runda na krzyż: A1–B2, C1–D2 | B1–A2, D1–C2. Osoby z jednej grupy trafiają do różnych połówek. */
 export function koPositions(t: Tournament, matches: Match[]): (Id | null)[] {
   if (t.advance !== 2 || ![2, 4].includes(t.groups.length)) return placeInBracket(qualifiers(t, matches))
-  const top = t.groups.map((g, i) => standings(g, matches.filter((m) => m.stage === 'group' && m.group === i)).map((r) => r.id))
+  const top = t.groups.map((_, i) => standings(t, matches, i).map((r) => r.id))
   const order = t.groups.length === 4 ? [0, 2, 1, 3] : [0, 1]
   return order.flatMap((g) => [top[g][0], top[g ^ 1][1]])
 }
@@ -242,15 +281,16 @@ export function stageLabel(m: Match, all: Match[]): string {
 // ---------- Przebieg meczu ----------
 
 export const elapsed = (m: Match, now: number) => m.accMs + (m.runningSince !== null ? Math.max(0, now - m.runningSince) : 0)
-export const timeUp = (m: Match, now: number) => m.limitMin > 0 && elapsed(m, now) >= m.limitMin * 60_000
+/** W drabince czas niczego nie kończy. */
+export const timeUp = (m: Match, now: number) => allowsDraw(m) && m.limitMin > 0 && elapsed(m, now) >= m.limitMin * 60_000
 
-/** Rozstrzygnięcie: liczba partii, a po czasie prowadzenie albo remis. W drabince remisu nie ma. null = gramy dalej. */
+/** Rozstrzygnięcie: liczba partii, a po czasie prowadzenie albo remis. null = gramy dalej. */
 export function outcome(m: Match, now: number): Result | null {
   const [a, b] = m.score
   if (a >= m.raceTo) return 0
   if (b >= m.raceTo) return 1
   if (!timeUp(m, now)) return null
-  return a !== b ? (a > b ? 0 : 1) : allowsDraw(m) ? 'draw' : null
+  return a === b ? 'draw' : a > b ? 0 : 1
 }
 
 export function breakerNow(m: Match, rule: Settings['breakRule']): Side {
@@ -399,7 +439,7 @@ export function placements(t: Tournament, ms: Match[]): { id: Id; place: number 
   }
   const inKo = new Set(out.map((x) => x.id))
   if (t.format !== 'ko') {
-    const tables = t.groups.map((g, i) => standings(g, ms.filter((m) => m.stage === 'group' && m.group === i)).filter((r) => !inKo.has(r.id)))
+    const tables = t.groups.map((_, i) => standings(t, ms, i).filter((r) => !inKo.has(r.id)))
     // Kto odpadł w grupach: wszyscy z tej samej pozycji w grupie dzielą miejsce.
     let next = out.length + 1
     for (let i = 0; i < Math.max(...tables.map((x) => x.length)); i++) {
@@ -411,11 +451,11 @@ export function placements(t: Tournament, ms: Match[]): { id: Id; place: number 
   return out.sort((a, b) => a.place - b.place)
 }
 
-/** Punkty graczy z podanych meczów; drabinka tylko, gdy liczy się do rankingu. Mecze towarzyskie nigdy. */
-export function pointsEarned(ms: Match[], koPoints: boolean): Map<Id, number> {
+/** Punkty graczy z meczów turniejowych: grup i drabinki. Mecze towarzyskie się nie liczą. */
+export function pointsEarned(ms: Match[]): Map<Id, number> {
   const out = new Map<Id, number>()
   for (const m of ms) {
-    if (m.winner === null || m.bye || m.stage === 'friendly' || (m.stage !== 'group' && !koPoints)) continue
+    if (m.winner === null || m.bye || m.stage === 'friendly') continue
     matchPoints(m).forEach((p, s) => out.set(m.players[s]!, (out.get(m.players[s]!) ?? 0) + p))
   }
   return out
@@ -424,15 +464,15 @@ export function pointsEarned(ms: Match[], koPoints: boolean): Map<Id, number> {
 // ---------- Sezon ----------
 
 export interface RankRow { id: Id; points: number; tournaments: number; titles: number; podiums: number }
-/** Suma punktów z meczów turniejowych, także z turnieju w trakcie. */
-export function ranking(d: Data, seasonId: Id): RankRow[] {
+/** Suma punktów z meczów turniejowych, także z turnieju w trakcie. Bez odmiany: ranking wspólny. */
+export function ranking(d: Data, seasonId: Id, game?: Game): RankRow[] {
   const rows = new Map<Id, RankRow>()
   const all = Object.values(d.matches)
   for (const t of Object.values(d.tournaments)) {
-    if (t.seasonId !== seasonId) continue
+    if (t.seasonId !== seasonId || (game && t.game !== game)) continue
     const ms = all.filter((m) => m.tournamentId === t.id)
     const place = new Map(placements(t, ms).map((p) => [p.id, p.place]))
-    for (const [id, pts] of pointsEarned(ms, d.settings.koPoints)) {
+    for (const [id, pts] of pointsEarned(ms)) {
       const r = rows.get(id) ?? { id, points: 0, tournaments: 0, titles: 0, podiums: 0 }
       r.points += pts
       r.tournaments++

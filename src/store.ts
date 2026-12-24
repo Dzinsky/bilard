@@ -9,15 +9,17 @@ function empty(): Data {
   return {
     v: 1, players: {}, tournaments: {}, matches: {}, activeSeason: id,
     seasons: { [id]: { id, name: `Sezon ${new Date().getFullYear()}`, createdAt: Date.now() } },
-    settings: { shotSec: 30, extSec: 30, breakRule: 'alternate', sound: true, koPoints: true },
+    settings: { shotSec: 30, extSec: 30, breakRule: 'alternate', sound: true },
   }
 }
 
 export function parse(json: string): Data | null {
   try {
     const d = JSON.parse(json) as Data
-    return d?.v === 1 && d.players && d.matches && d.tournaments && d.seasons?.[d.activeSeason] && d.settings
-      ? { ...d, settings: { ...d.settings, koPoints: d.settings.koPoints ?? true } } : null
+    if (d?.v !== 1 || !d.players || !d.matches || !d.tournaments || !d.seasons?.[d.activeSeason] || !d.settings) return null
+    // Starsze zapisy miały limit czasu także w drabince.
+    for (const m of Object.values(d.matches)) if (m.stage === 'ko' || m.stage === 'third') m.limitMin = 0
+    return d
   } catch { return null }
 }
 
@@ -74,6 +76,12 @@ export const removeMatches = (keep: (m: Match) => boolean) =>
   update((d) => ({ matches: index(Object.values(d.matches).filter(keep)) }))
 export const saveTournament = (t: Tournament, ms: Match[]) =>
   update((d) => ({ tournaments: { ...d.tournaments, [t.id]: t }, matches: { ...d.matches, ...index(ms) } }))
+/** Zapisuje kolejność z shoot-outu; order = null usuwa wynik dla tych graczy. */
+export const saveShootout = (tid: Id, ids: Id[], order: Id[] | null) => update((d) => {
+  const t = d.tournaments[tid]
+  const rest = (t.shootouts ?? []).filter((x) => !(x.length === ids.length && x.every((p) => ids.includes(p))))
+  return { tournaments: { ...d.tournaments, [tid]: { ...t, shootouts: order ? [...rest, order] : rest } } }
+})
 export function removeTournament(id: Id) {
   update((d) => {
     const { [id]: _, ...tournaments } = d.tournaments

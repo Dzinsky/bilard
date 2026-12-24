@@ -73,14 +73,14 @@ export function Ustawienia() {
           <label className="check"><input type="checkbox" checked={s.sound} onChange={(e) => set({ sound: e.target.checked })} />Dźwięk zegara</label>
         </section>
         <section>
-          <h2>Punkty do rankingu</h2>
+          <h2>Punktacja</h2>
           <ul className="rules">
             <li>Wygrana: 2,5 pkt, a gdy mecz skończył czas: 1,25 pkt.</li>
             <li>Kolejne 2,5 pkt dzielą gracze według wygranych partii.</li>
             <li>Remis: po 2,5 pkt. Walkower: 5 i 0 pkt.</li>
+            <li>Liczą się mecze w grupach i w drabince.</li>
+            <li>Równe punkty w grupie: mecz bezpośredni, potem shoot-out.</li>
           </ul>
-          <label className="check"><input type="checkbox" checked={s.koPoints} onChange={(e) => set({ koPoints: e.target.checked })} />Mecze drabinki też dają punkty</label>
-          <small>Zmiana przelicza też rozegrane turnieje.</small>
         </section>
         <section>
           <h2>Sezony</h2>

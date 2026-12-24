@@ -99,8 +99,7 @@ function Board({ m }: { m: Match }) {
       {live && winner === null && (
         <p className="tip">
           {!running ? 'Zegar stoi. Wznów, żeby liczyć partie.'
-            : up ? 'Czas minął przy remisie. Następna partia rozstrzyga mecz.'
-              : 'Dotknij gracza, który wygrał partię.'}
+            : 'Dotknij gracza, który wygrał partię.'}
         </p>
       )}
 
@@ -211,20 +210,20 @@ function Summary({ m, names }: { m: Match; names: string[] }) {
 
 function Menu({ m, names, set, close, tables }: { m: Match; names: string[]; set: (f: (m: Match) => Match) => void; close: () => void; tables: number }) {
   const [s, setS] = useState<[number, number]>(m.score)
-  const done = m.winner !== null, bad = s[0] === s[1] && !allowsDraw(m)
+  const done = m.winner !== null, bad = !allowsDraw(m) && Math.max(...s) < m.raceTo || Math.min(...s) >= m.raceTo
   return (
     <div className="stack">
       <h3>Wpisz wynik ręcznie</h3>
       <Stepper label={names[0]} value={s[0]} min={0} max={m.raceTo} onChange={(v) => setS([v, s[1]])} />
       <Stepper label={names[1]} value={s[1]} min={0} max={m.raceTo} onChange={(v) => setS([s[0], v])} />
-      {bad && <small>W drabince nie ma remisów.</small>}
+      {bad && <small>{Math.min(...s) >= m.raceTo ? 'Tylko jeden gracz może mieć komplet wygranych.' : `W drabince gra się do końca: ktoś musi mieć ${m.raceTo} wygrane.`}</small>}
       {Math.max(...s) < m.raceTo && !bad && <small>Nikt nie ma {m.raceTo} wygranych, więc mecz liczy się jako skończony na czas.</small>}
       <button type="button" className="primary wide" disabled={bad} onClick={() => { set((x) => act.manual(x, s, Date.now())); close() }}>Zapisz jako wynik końcowy</button>
       {!done && (
         <>
           <h3>Zasady tego meczu</h3>
           <Stepper label="Do ilu wygranych" value={m.raceTo} min={Math.max(1, ...m.score.map((x) => x + 1))} max={25} onChange={(v) => set((x) => ({ ...x, raceTo: v }))} />
-          <Stepper label="Limit czasu" value={m.limitMin} min={0} max={180} step={5} format={(v) => (v ? `${v} min` : 'brak')} onChange={(v) => set((x) => ({ ...x, limitMin: v }))} />
+          {allowsDraw(m) && <Stepper label="Limit czasu" value={m.limitMin} min={0} max={180} step={5} format={(v) => (v ? `${v} min` : 'brak')} onChange={(v) => set((x) => ({ ...x, limitMin: v }))} />}
           <Stepper label="Czas na uderzenie" value={m.shot.sec} min={10} max={120} step={5} format={(v) => `${v} s`}
             onChange={(v) => set((x) => ({ ...x, shot: { ...x.shot, sec: v, endsAt: null, leftMs: v * 1000 } }))} />
           {tables > 0 && isLive(m) && <Stepper label="Stół" value={m.table ?? 1} min={1} max={tables} onChange={(v) => set((x) => ({ ...x, table: v }))} />}

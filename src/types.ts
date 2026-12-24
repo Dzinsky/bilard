@@ -21,14 +21,15 @@ export interface Tournament {
   format: Format
   raceGroup: number
   raceKo: number
-  limitMin: number // 0 = bez limitu
+  limitMin: number // limit meczu w grupie, 0 = bez limitu; drabinka zawsze bez
+  shootouts?: Id[][] // rozegrane shoot-outy: kolejność graczy, od najlepszego
   tables: number
   advance: number // ilu wychodzi z grupy
   thirdPlace: boolean
   groups: Id[][] // przy samej drabince: jedna lista w kolejności rozstawienia
 }
 
-/** Remis jest możliwy tylko po czasie i tylko poza drabinką. */
+/** Remis jest możliwy tylko po czasie, a drabinka nie ma limitu czasu. */
 export type Result = Side | 'draw'
 export type Stage = 'group' | 'ko' | 'third' | 'friendly'
 
@@ -73,7 +74,6 @@ export interface Settings {
   extSec: number
   breakRule: 'alternate' | 'winner'
   sound: boolean
-  koPoints: boolean // czy mecze drabinki dają punkty do rankingu
 }
 
 export interface Data {

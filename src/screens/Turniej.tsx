@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { bracketMatches, groupLetter, homeTable, isLive, koPositions, nextUp, placements, pointsEarned, queue, roundName, standings, status } from '../logic'
-import { addMatches, removeMatches, removeTournament, tMatches, useData } from '../store'
+import { bracketMatches, groupLetter, homeTable, isLive, koPositions, nextUp, pendingShootouts, placements, pointsEarned, queue, roundName, standings, status } from '../logic'
+import { addMatches, removeMatches, removeTournament, saveShootout, tMatches, useData } from '../store'
 import type { Id, Match, Tournament } from '../types'
 import { ConfirmButton, dateLabel, go, Header, MatchRow, nameOf, points, Tabs } from '../ui'
 
@@ -12,6 +12,7 @@ export default function Turniej({ id, home = false }: { id: Id; home?: boolean }
   const [tab, setTab] = useState<Tab | null>(null)
   if (!t) return <><Header title="Nie ma takiego turnieju" back="" /><main><p>Mógł zostać usunięty.</p></main></>
   const ms = tMatches(d, id), st = status(t, ms)
+  const pending = st === 'groups' || st === 'draw' ? pendingShootouts(t, ms) : []
   const tabs: [Tab, string][] = [['mecze', 'Mecze']]
   if (t.format !== 'ko') tabs.push(['grupy', 'Grupy'])
   if (t.format !== 'groups') tabs.push(['drabinka', 'Drabinka'])
@@ -27,7 +28,8 @@ export default function Turniej({ id, home = false }: { id: Id; home?: boolean }
       <Tabs label="Widok turnieju" value={cur} options={tabs} onChange={setTab} />
       <main>
         {home && <LiveFriendlies />}
-        {st === 'draw' && (
+        {pending.map((x) => <Shootout key={x.ids.join()} t={t} group={x.group} ids={x.ids} />)}
+        {st === 'draw' && !pending.length && (
           <section className="verdict">
             <h2>Grupy rozegrane</h2>
             <p>Sprawdź tabele. Po ułożeniu drabinki wyniki grup są zamknięte.</p>
@@ -40,6 +42,30 @@ export default function Turniej({ id, home = false }: { id: Id; home?: boolean }
         {cur === 'wyniki' && <Results t={t} ms={ms} />}
       </main>
     </>
+  )
+}
+
+/** Remis nie do rozstrzygnięcia: gracze strzelają, a tu wskazuje się kolejność. */
+function Shootout({ t, group, ids }: { t: Tournament; group: number; ids: Id[] }) {
+  const d = useData()
+  const [order, setOrder] = useState<Id[]>([])
+  const pick = (id: Id) => {
+    const next = [...order, id], left = ids.filter((x) => !next.includes(x))
+    if (left.length === 1) saveShootout(t.id, ids, [...next, ...left])
+    else setOrder(next)
+  }
+  return (
+    <section className="verdict">
+      <h2>Shoot-out w grupie {groupLetter(group)}</h2>
+      <p>Równe punkty i mecze bezpośrednie. {ids.length === 2 ? 'Kto wygrał shoot-out?' : `Wskaż kolejno, kto zajął ${order.length + 1}. miejsce w shoot-oucie.`}</p>
+      <div className="row">
+        {ids.map((id) => {
+          const at = order.indexOf(id)
+          return <button key={id} type="button" disabled={at >= 0} onClick={() => pick(id)}>{at >= 0 && `${at + 1}. `}{nameOf(d, id)}</button>
+        })}
+      </div>
+      {order.length > 0 && <button type="button" onClick={() => setOrder([])}>Zacznij od nowa</button>}
+    </section>
   )
 }
 
@@ -61,7 +87,7 @@ function Queue({ t, ms }: { t: Tournament; ms: Match[] }) {
       {next.length > 0 && <section><h2>Do stołu</h2>{next.map(({ m, table }) => <MatchRow key={m.id} d={d} m={m} all={ms} note={`stół ${table}`} />)}</section>}
       {wait.length > 0 && <section><h2>W kolejce</h2>{wait.map((m) => <MatchRow key={m.id} d={d} m={m} all={ms} dim />)}</section>}
       {done.length > 0 && <section><h2>Rozegrane</h2>{done.map((m) => <MatchRow key={m.id} d={d} m={m} all={ms} />)}</section>}
-      <p className="tip left">{dateLabel(t.date)}{t.limitMin ? `, limit ${t.limitMin} min na mecz` : ''}</p>
+      <p className="tip left">{dateLabel(t.date)}{t.limitMin ? `, w grupach limit ${t.limitMin} min na mecz` : ''}</p>
       <a className="btn" href="#/szybki">Szybki mecz poza turniejem</a>
       <ConfirmButton label="Usuń turniej" question={`„${t.name}” i wszystkie jego mecze znikną, także z rankingu i statystyk. Tego nie da się cofnąć.`} action="Usuń turniej"
         onConfirm={() => { go(''); removeTournament(t.id) }} />
@@ -71,7 +97,7 @@ function Queue({ t, ms }: { t: Tournament; ms: Match[] }) {
 
 function Groups({ t, ms }: { t: Tournament; ms: Match[] }) {
   const d = useData()
-  return t.groups.map((g, i) => {
+  return t.groups.map((_, i) => {
     const gm = ms.filter((m) => m.stage === 'group' && m.group === i)
     return (
       <section key={i}>
@@ -79,13 +105,17 @@ function Groups({ t, ms }: { t: Tournament; ms: Match[] }) {
         <table>
           <thead><tr><th>Gracz</th><th><abbr title="Wygrane, remisy i przegrane">W–R–P</abbr></th><th>Partie</th><th>Punkty</th></tr></thead>
           <tbody>
-            {standings(g, gm).map((r, p) => (
+            {standings(t, ms, i).map((r, p) => (
               <tr key={r.id} className={t.format === 'groups+ko' && p < t.advance ? 'in' : ''}>
                 <td><i>{p + 1}</i>{nameOf(d, r.id)}</td><td>{r.won}–{r.drawn}–{r.lost}</td><td>{r.ff}:{r.fa}</td><td><b>{points(r.pts)}</b></td>
               </tr>
             ))}
           </tbody>
         </table>
+        {(t.shootouts ?? []).filter((x) => x.every((id) => t.groups[i].includes(id))).map((x) => (
+          <p key={x.join()} className="so"><span>Shoot-out: {x.map((id) => nameOf(d, id)).join(', ')}</span>
+            {!ms.some((m) => m.stage === 'ko') && <button type="button" className="quiet" onClick={() => saveShootout(t.id, x, null)}>Zmień</button>}</p>
+        ))}
         {gm.map((m) => <MatchRow key={m.id} d={d} m={m} all={ms} showStage={false} dim={m.winner === null && !isLive(m)} />)}
       </section>
     )
@@ -125,7 +155,7 @@ function Bracket({ t, ms }: { t: Tournament; ms: Match[] }) {
 
 function Results({ t, ms }: { t: Tournament; ms: Match[] }) {
   const d = useData()
-  const p = placements(t, ms), earned = pointsEarned(ms, d.settings.koPoints)
+  const p = placements(t, ms), earned = pointsEarned(ms)
   return (
     <section>
       <p className="champion"><span>Zwycięstwo</span><strong>{p.filter((x) => x.place === 1).map((x) => nameOf(d, x.id)).join(', ')}</strong></p>

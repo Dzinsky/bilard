@@ -1,5 +1,5 @@
 // Przykładowe dane do obejrzenia aplikacji: zmyśleni gracze, turnieje rozegrane prawdziwą logiką.
-import { act, bracketMatches, drawGroups, groupMatches, koPositions, newMatch, outcome, propagate, uid } from './logic'
+import { act, bracketMatches, drawGroups, groupMatches, koPositions, newMatch, outcome, pendingShootouts, propagate, uid } from './logic'
 import { RACE } from './types'
 import type { Data, Match, Side, Tournament } from './types'
 
@@ -47,6 +47,7 @@ export function demo(d: Data): Data {
     }
     tournaments[t.id] = t
     let ms = playAll(groupMatches(t, d.settings), at, week ? Infinity : 13)
+    if (week) t.shootouts = pendingShootouts(t, ms).map((x) => x.ids)
     if (week) ms = playAll([...ms, ...bracketMatches(t, koPositions(t, ms), d.settings, ms.length)], at + 4 * 3_600_000)
     else {
       const live = ms.find((m) => m.winner === null)!

@@ -107,7 +107,7 @@ export default function Nowy() {
           <h2>Zasady</h2>
           <Stepper label="Grupy: do ilu wygranych" value={o.raceGroup} min={1} max={25} onChange={(v) => set({ raceGroup: v })} />
           <Stepper label="Drabinka: do ilu wygranych" value={o.raceKo} min={1} max={25} onChange={(v) => set({ raceKo: v })} />
-          <Stepper label="Limit czasu meczu" value={o.limitMin} min={0} max={180} step={5} format={(v) => (v ? `${v} min` : 'brak')} onChange={(v) => set({ limitMin: v })} />
+          <Stepper label="Grupy: limit czasu" value={o.limitMin} min={0} max={180} step={5} format={(v) => (v ? `${v} min` : 'brak')} onChange={(v) => set({ limitMin: v })} />
           <Stepper label="Liczba stołów" value={o.tables} min={1} max={20} onChange={(v) => set({ tables: v })} />
           <label className="check"><input type="checkbox" checked={o.thirdPlace} onChange={(e) => set({ thirdPlace: e.target.checked })} />Mecz o 3. miejsce</label>
         </section>
