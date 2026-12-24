@@ -3,6 +3,14 @@ export type Game = '8-ball' | '9-ball' | '10-ball'
 export const GAMES: Game[] = ['8-ball', '9-ball', '10-ball']
 /** Do ilu wygranych zwykle gramy. */
 export const RACE: Record<Game, number> = { '8-ball': 3, '9-ball': 4, '10-ball': 3 }
+/** Bonus za sposób wygrania partii; najwyżej jeden na partię. */
+export type Bonus = 'kij' | 'golden' | 'faule'
+export const BONUSES: Record<Game, { kind: Bonus; label: string; pts: number }[]> = {
+  '8-ball': [{ kind: 'kij', label: 'Z kija', pts: 2 }],
+  '9-ball': [{ kind: 'golden', label: 'Golden break', pts: 1 }, { kind: 'faule', label: 'Na 3 faule', pts: 1 }],
+  '10-ball': [{ kind: 'kij', label: 'Z kija', pts: 2 }, { kind: 'faule', label: 'Na faule', pts: 1 }],
+}
+export const PHOENIX = 2
 export type Side = 0 | 1
 
 export interface Player { id: Id; name: string; archived?: boolean }
@@ -57,7 +65,10 @@ export interface Match {
   raceTo: number
   limitMin: number
   table: number | null
-  frames: { w: Side; at: number }[] // at: ms czasu gry
+  frames: { w: Side; at: number; bonus?: Bonus }[] // at: ms czasu gry
+  /** Bonusy dopisane ręcznie, gdy nie ma przebiegu partii (wynik wpisany od razu). */
+  extra?: Partial<Record<Bonus, [number, number]>>
+  extraPhoenix?: boolean
   breaker: Side // kto rozbija pierwszą partię
   accMs: number // naliczony czas do ostatniej pauzy
   runningSince: number | null

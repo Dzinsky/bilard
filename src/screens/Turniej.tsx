@@ -160,8 +160,8 @@ function Results({ t, ms }: { t: Tournament; ms: Match[] }) {
     <section>
       <p className="champion"><span>Zwycięstwo</span><strong>{p.filter((x) => x.place === 1).map((x) => nameOf(d, x.id)).join(', ')}</strong></p>
       <table>
-        <thead><tr><th>Miejsce i gracz</th><th>Punkty do rankingu</th></tr></thead>
-        <tbody>{p.map((x) => <tr key={x.id}><td><i>{x.place}</i><a href={`#/gracz/${x.id}`}>{nameOf(d, x.id)}</a></td><td><b>{points(earned.get(x.id) ?? 0)}</b></td></tr>)}</tbody>
+        <thead><tr><th>Miejsce i gracz</th><th>Mecze</th><th>Bonusy</th><th>Razem</th></tr></thead>
+        <tbody>{p.map((x) => <tr key={x.id}><td><i>{x.place}</i><a href={`#/gracz/${x.id}`}>{nameOf(d, x.id)}</a></td><td>{points(earned.get(x.id)?.match ?? 0)}</td><td>{earned.get(x.id)?.bonus || '–'}</td><td><b>{points((earned.get(x.id)?.match ?? 0) + (earned.get(x.id)?.bonus ?? 0))}</b></td></tr>)}</tbody>
       </table>
     </section>
   )

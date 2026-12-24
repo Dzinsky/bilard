@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { playerStats, ranking } from '../logic'
+import { playerStats, ranking, type Stat } from '../logic'
 import { tMatches, useData } from '../store'
 import { GAMES, type Game, type Id, type Match } from '../types'
 import { dateLabel, Header, MatchRow, minutes, nameOf, pct, points, signed, Tabs } from '../ui'
@@ -20,6 +20,8 @@ export default function Sezon() {
   const ts = Object.values(d.tournaments).filter((t) => t.seasonId === sid).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
   const stats = [...playerStats(ms).values()].sort((a, b) =>
     (sort === 'won' ? 0 : sort === 'pct' ? b.won / b.played - a.won / a.played : b.ff - b.fa - (a.ff - a.fa)) || b.won - a.won)
+  const sum = (s: Stat) => s.kij + s.golden + s.faule + s.phoenix
+  const bonus = stats.filter(sum).sort((a, b) => sum(b) - sum(a))
   const real = ms.filter((m) => !m.walkover), timed = real.filter((m) => m.accMs > 60_000)
   const frames = real.reduce((a, m) => a + m.score[0] + m.score[1], 0)
   const time = timed.reduce((a, m) => a + m.accMs, 0), timedFrames = timed.reduce((a, m) => a + m.score[0] + m.score[1], 0)
@@ -36,9 +38,9 @@ export default function Sezon() {
         {tab === 'ranking' && <Tabs label="Który ranking" value={game} options={[['', 'Wspólny'], ...GAMES.map((g): [Game, string] => [g, g])]} onChange={setGame} />}
         {tab === 'ranking' && (rank.length ? (
           <table className="rank">
-            <thead><tr><th>Gracz</th><th><abbr title="Rozegrane turnieje">T</abbr></th><th><abbr title="Wygrane turnieje">1.</abbr></th><th>Podia</th><th>Punkty</th></tr></thead>
+            <thead><tr><th>Gracz</th><th><abbr title="Rozegrane turnieje">T</abbr></th><th><abbr title="Wygrane turnieje">1.</abbr></th><th>Podia</th><th>Bonus</th><th>Punkty</th></tr></thead>
             <tbody>{rank.map((r, i) => (
-              <tr key={r.id}><td><i>{i + 1}</i><a href={`#/gracz/${r.id}`}>{nameOf(d, r.id)}</a></td><td>{r.tournaments}</td><td>{r.titles}</td><td>{r.podiums}</td><td><b>{points(r.points)}</b></td></tr>
+              <tr key={r.id}><td><i>{i + 1}</i><a href={`#/gracz/${r.id}`}>{nameOf(d, r.id)}</a></td><td>{r.tournaments}</td><td>{r.titles}</td><td>{r.podiums}</td><td>{r.bonus || '–'}</td><td><b>{points(r.points)}</b></td></tr>
             ))}</tbody>
           </table>
         ) : <p>{game ? `W tym sezonie nie było jeszcze turnieju w ${game}.` : 'Ranking pojawi się po pierwszym meczu turniejowym.'}</p>)}
@@ -70,6 +72,15 @@ export default function Sezon() {
                 <tr key={s.id}><td><i>{i + 1}</i><a href={`#/gracz/${s.id}`}>{nameOf(d, s.id)}</a></td><td>{s.won}–{s.drawn}–{s.played - s.won - s.drawn}</td><td>{pct(s.won, s.played)}</td><td>{s.ff}:{s.fa}</td><td>{signed(s.ff - s.fa)}</td></tr>
               ))}</tbody>
             </table>
+            {bonus.length > 0 && (
+              <section>
+                <h2>Bonusy</h2>
+                <table>
+                  <thead><tr><th>Gracz</th><th>Z kija</th><th>Golden</th><th>Faule</th><th>Feniks</th></tr></thead>
+                  <tbody>{bonus.map((s) => <tr key={s.id}><td><a href={`#/gracz/${s.id}`}>{nameOf(d, s.id)}</a></td>{[s.kij, s.golden, s.faule, s.phoenix].map((n, i) => <td key={i}>{n || '–'}</td>)}</tr>)}</tbody>
+                </table>
+              </section>
+            )}
           </>
         ) : <p>Statystyki pojawią się po pierwszym meczu.</p>)}
       </main>
@@ -126,6 +137,7 @@ export function Gracz({ id }: { id: Id }) {
               <div><dt>Partie</dt><dd>{s.ff}:{s.fa}</dd></div>
               <div><dt>Najdłuższa seria</dt><dd>{s.bestStreak}</dd></div>
               <div><dt>Mecze o jedną partię</dt><dd>{s.decidersWon} z {s.deciders}</dd></div>
+              {([['Partie z kija', s.kij], ['Golden break', s.golden], ['Wygrane na faule', s.faule], ['Feniksy', s.phoenix]] as const).map(([l, n]) => n > 0 && <div key={l}><dt>{l}</dt><dd>{n}</dd></div>)}
               {s.timed > 0 && <div><dt>Średni mecz</dt><dd>{minutes(s.timeMs / s.timed)}</dd></div>}
             </dl>
             {scope === 'sezon' && ranks.length > 0 && (

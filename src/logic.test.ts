@@ -241,6 +241,50 @@ describe('mecz', () => {
   })
 })
 
+describe('bonusy', () => {
+  const play = (game: Match['game'], raceTo: number, ws: Side[], tags: Record<number, 'kij' | 'golden' | 'faule'> = {}) => {
+    let m = L.act.start(L.newMatch({ seasonId: 's', game, raceTo, limitMin: 0, stage: 'group', players: ['a', 'b'] }, S), 0, 1)
+    ws.forEach((w, i) => { m = L.act.frame(m, w, i + 1); if (tags[i]) m = L.act.tag(m, i, tags[i]) })
+    return L.act.finish(m, L.outcome(m, 99)!, 99)
+  }
+  it('stawki zależą od odmiany', () => {
+    expect(L.bonusPoints(play('8-ball', 3, [0, 0, 1, 0], { 0: 'kij', 1: 'kij', 2: 'kij' }))).toEqual([4, 2])
+    expect(L.bonusPoints(play('9-ball', 4, [0, 0, 1, 0, 0], { 0: 'golden', 1: 'faule', 2: 'golden' }))).toEqual([2, 1])
+    expect(L.bonusPoints(play('10-ball', 3, [0, 0, 0], { 0: 'kij', 1: 'faule' }))).toEqual([3, 0])
+  })
+  it('feniks: rywalowi brakowało jednej partii, a przegrywający wygrał', () => {
+    expect(L.phoenix(play('8-ball', 3, [1, 1, 0, 0, 0]))).toBe(0)
+    expect(L.phoenix(play('8-ball', 3, [1, 0, 1, 0, 0]))).toBe(0) // z 1:2
+    expect(L.phoenix(play('8-ball', 3, [0, 1, 0, 1, 0]))).toBeNull() // zwycięzca nie był o krok od porażki, przegrywając
+    expect(L.phoenix(play('8-ball', 3, [0, 0, 1, 1, 0]))).toBeNull()
+    expect(L.phoenix(play('9-ball', 4, [1, 1, 0, 0, 0, 0]))).toBeNull() // rywal miał tylko 2 z 4
+    expect(L.phoenix(play('9-ball', 4, [0, 0, 0, 1, 1, 1, 1]))).toBe(1)
+    expect(L.bonusPoints(play('9-ball', 4, [0, 0, 0, 1, 1, 1, 1]))).toEqual([0, 2])
+  })
+  it('wynik wpisany ręcznie: bonusy i feniks dopisane; zmiana wyniku i walkower je kasują', () => {
+    const m = { ...L.act.manual(play('8-ball', 3, [0, 0, 0]), [3, 2], 1), extra: { kij: [1, 0] as [number, number] }, extraPhoenix: true }
+    expect(L.bonusPoints(m)).toEqual([4, 0])
+    expect(L.bonusPoints(L.act.manual(m, [3, 0], 1))).toEqual([0, 0])
+    expect(L.bonusPoints(L.act.walkover(m, 0, 1))).toEqual([0, 0])
+  })
+  it('cofnięcie partii i ponowne dotknięcie usuwają bonus', () => {
+    let m = L.act.tag(L.act.frame(L.act.start(L.newMatch({ seasonId: 's', game: '8-ball', raceTo: 3, limitMin: 0, stage: 'group', players: ['a', 'b'] }, S), 0, 1), 0, 1), 0, 'kij')
+    expect(L.bonusCount(m, 'kij', 0)).toBe(1)
+    expect(L.bonusCount(L.act.tag(m, 0, 'kij'), 'kij', 0)).toBe(0)
+    m = L.act.undo(m)
+    expect(L.bonusCount(m, 'kij', 0)).toBe(0)
+  })
+  it('bonus wchodzi do rankingów, a nie do tabeli grupy', () => {
+    const t = T({ groups: [['a', 'b']], format: 'groups' })
+    const m = { ...play('8-ball', 3, [1, 1, 0, 0, 0], { 0: 'kij' }), tournamentId: 't' }
+    expect(L.standings(t, [m], 0).map((r) => r.pts)).toEqual([4, 1])
+    const d = { tournaments: { t }, matches: { [m.id]: m }, settings: S } as unknown as Data
+    for (const g of [undefined, '8-ball'] as const)
+      expect(L.ranking(d, 's', g).map((r) => [r.id, r.points, r.bonus])).toEqual([['a', 6, 2], ['b', 3, 2]])
+    expect(L.playerStats([m]).get('a')).toMatchObject({ phoenix: 1, kij: 0 })
+  })
+})
+
 describe('sezon', () => {
   it('cztery rankingi: każda odmiana osobno i wspólny jako suma', () => {
     const low = (m: Match) => (m.players[0]! < m.players[1]! ? 0 : 1) as Side // każdy mecz 3:1

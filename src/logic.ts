@@ -1,5 +1,6 @@
 // Czysta logika turnieju: bez React i bez zapisu danych.
-import type { Data, Game, Id, Match, Result, Settings, Side, Stage, Tournament } from './types'
+import { BONUSES, PHOENIX } from './types'
+import type { Bonus, Data, Game, Id, Match, Result, Settings, Side, Stage, Tournament } from './types'
 
 export const uid = (): Id => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
@@ -83,6 +84,43 @@ export function matchPoints(m: Match): [number, number] {
   const bonus = Math.max(...m.score) >= m.raceTo ? 2.5 : 1.25
   return ([0, 1] as Side[]).map((s) => (m.winner === s ? bonus : 0) + (total ? (2.5 * m.score[s]) / total : 0)) as [number, number]
 }
+
+/** Czy znamy przebieg wszystkich partii (a nie tylko wynik wpisany ręcznie). */
+export const fullRecord = (m: Match) => m.frames.length === m.score[0] + m.score[1]
+
+/** Feniks z przebiegu partii: s przegrywał, rywalowi brakowało jednej partii, a s doszedł do końca pierwszy. */
+function cameBack(m: Match, s: Side): boolean {
+  if (m.score[s] < m.raceTo) return false
+  const c: [number, number] = [...m.score]
+  for (const f of m.frames) c[f.w]--
+  for (const f of m.frames) {
+    if (c[1 - s] === m.raceTo - 1 && c[s] < c[1 - s]) return true
+    c[f.w]++
+  }
+  return false
+}
+/** Kto (jeśli ktokolwiek) wygrał jako feniks. */
+export function phoenix(m: Match): Side | null {
+  if (m.walkover || m.bye) return null
+  for (const s of [0, 1] as Side[])
+    if (cameBack(m, s) || (m.extraPhoenix && m.winner === s && phoenixPossible(m))) return s
+  return null
+}
+/** Przy samym wyniku feniks jest możliwy tylko, gdy przegranemu brakowało jednej partii. */
+export const phoenixPossible = (m: Match) =>
+  m.raceTo > 1 && Math.max(...m.score) === m.raceTo && Math.min(...m.score) === m.raceTo - 1
+
+export const bonusCount = (m: Match, kind: Bonus, s: Side) =>
+  m.walkover ? 0 : m.frames.filter((f) => f.w === s && f.bonus === kind).length + (m.extra?.[kind]?.[s] ?? 0)
+
+/** Punkty bonusowe: tylko do rankingu, nigdy do tabeli grupy. */
+export function bonusPoints(m: Match): [number, number] {
+  if (m.winner === null || m.bye) return [0, 0]
+  const ph = phoenix(m)
+  return ([0, 1] as Side[]).map((s) =>
+    BONUSES[m.game].reduce((a, b) => a + b.pts * bonusCount(m, b.kind, s), ph === s ? PHOENIX : 0)) as [number, number]
+}
+
 /** Porównanie sum punktów bez błędów zaokrągleń. */
 const byPoints = (a: number, b: number) => (Math.abs(a - b) < 1e-6 ? 0 : b - a)
 
@@ -322,6 +360,9 @@ export const act = {
     score[f.w]--
     return { ...m, score, frames: m.frames.slice(0, -1), shot: resetShot(m.shot, true) }
   },
+  /** Zaznacza albo odznacza bonus przy partii. */
+  tag: (m: Match, i: number, bonus: Bonus): Match =>
+    ({ ...m, frames: m.frames.map((f, j) => (j === i ? { ...f, bonus: f.bonus === bonus ? undefined : bonus } : f)) }),
   /** Czas meczu kończy się z ostatnią partią, a nie z zatwierdzeniem wyniku. */
   finish: (m: Match, winner: Result, now: number): Match => {
     const p = act.pause(m, now), last = m.frames.at(-1)
@@ -331,12 +372,13 @@ export const act = {
   manual: (m: Match, score: [number, number], now: number): Match => {
     const same = score[0] === m.score[0] && score[1] === m.score[1]
     return {
-      ...act.pause(m, now), score, frames: same ? m.frames : [], walkover: undefined,
+      ...act.pause(m, now), score, frames: same && !m.walkover ? m.frames : [], walkover: undefined,
+      ...(same ? {} : { extra: undefined, extraPhoenix: undefined }),
       winner: score[0] === score[1] ? 'draw' : score[0] > score[1] ? 0 : 1, startedAt: m.startedAt ?? now, endedAt: m.endedAt ?? now,
     }
   },
   walkover: (m: Match, winner: Side, now: number): Match => ({
-    ...act.pause(m, now), score: winner === 0 ? [m.raceTo, 0] : [0, m.raceTo], frames: [], winner, walkover: true,
+    ...act.pause(m, now), score: winner === 0 ? [m.raceTo, 0] : [0, m.raceTo], frames: [], extra: undefined, extraPhoenix: undefined, winner, walkover: true,
     startedAt: m.startedAt ?? now, endedAt: now,
   }),
   reopen: (m: Match): Match => ({
@@ -451,19 +493,23 @@ export function placements(t: Tournament, ms: Match[]): { id: Id; place: number 
   return out.sort((a, b) => a.place - b.place)
 }
 
-/** Punkty graczy z meczów turniejowych: grup i drabinki. Mecze towarzyskie się nie liczą. */
-export function pointsEarned(ms: Match[]): Map<Id, number> {
-  const out = new Map<Id, number>()
+/** Punkty graczy z meczów turniejowych: grup i drabinki, osobno bonusy. Mecze towarzyskie się nie liczą. */
+export function pointsEarned(ms: Match[]): Map<Id, { match: number; bonus: number }> {
+  const out = new Map<Id, { match: number; bonus: number }>()
   for (const m of ms) {
     if (m.winner === null || m.bye || m.stage === 'friendly') continue
-    matchPoints(m).forEach((p, s) => out.set(m.players[s]!, (out.get(m.players[s]!) ?? 0) + p))
+    const pts = matchPoints(m), extra = bonusPoints(m)
+    for (const s of [0, 1] as Side[]) {
+      const x = out.get(m.players[s]!) ?? { match: 0, bonus: 0 }
+      out.set(m.players[s]!, { match: x.match + pts[s], bonus: x.bonus + extra[s] })
+    }
   }
   return out
 }
 
 // ---------- Sezon ----------
 
-export interface RankRow { id: Id; points: number; tournaments: number; titles: number; podiums: number }
+export interface RankRow { id: Id; points: number; bonus: number; tournaments: number; titles: number; podiums: number }
 /** Suma punktów z meczów turniejowych, także z turnieju w trakcie. Bez odmiany: ranking wspólny. */
 export function ranking(d: Data, seasonId: Id, game?: Game): RankRow[] {
   const rows = new Map<Id, RankRow>()
@@ -473,8 +519,9 @@ export function ranking(d: Data, seasonId: Id, game?: Game): RankRow[] {
     const ms = all.filter((m) => m.tournamentId === t.id)
     const place = new Map(placements(t, ms).map((p) => [p.id, p.place]))
     for (const [id, pts] of pointsEarned(ms)) {
-      const r = rows.get(id) ?? { id, points: 0, tournaments: 0, titles: 0, podiums: 0 }
-      r.points += pts
+      const r = rows.get(id) ?? { id, points: 0, bonus: 0, tournaments: 0, titles: 0, podiums: 0 }
+      r.points += pts.match + pts.bonus
+      r.bonus += pts.bonus
       r.tournaments++
       if (place.get(id) === 1) r.titles++
       if ((place.get(id) ?? 99) <= 3) r.podiums++
@@ -488,6 +535,7 @@ export interface Stat {
   id: Id; played: number; won: number; drawn: number; ff: number; fa: number
   deciders: number; decidersWon: number; streak: number; bestStreak: number
   timeMs: number; timed: number
+  kij: number; golden: number; faule: number; phoenix: number
 }
 /** Statystyki z rozegranych meczów. Walkower liczy się jako mecz, ale nie jako partie. */
 export function playerStats(matches: Match[]): Map<Id, Stat> {
@@ -496,7 +544,7 @@ export function playerStats(matches: Match[]): Map<Id, Stat> {
   for (const m of done)
     for (const s of [0, 1] as Side[]) {
       const id = m.players[s]!
-      const r = out.get(id) ?? { id, played: 0, won: 0, drawn: 0, ff: 0, fa: 0, deciders: 0, decidersWon: 0, streak: 0, bestStreak: 0, timeMs: 0, timed: 0 }
+      const r = out.get(id) ?? { id, played: 0, won: 0, drawn: 0, ff: 0, fa: 0, deciders: 0, decidersWon: 0, streak: 0, bestStreak: 0, timeMs: 0, timed: 0, kij: 0, golden: 0, faule: 0, phoenix: 0 }
       const won = m.winner === s
       r.played++
       if (won) r.won++
@@ -504,6 +552,8 @@ export function playerStats(matches: Match[]): Map<Id, Stat> {
       r.streak = won ? r.streak + 1 : 0
       r.bestStreak = Math.max(r.bestStreak, r.streak)
       if (!m.walkover) {
+        for (const k of ['kij', 'golden', 'faule'] as const) r[k] += bonusCount(m, k, s)
+        if (phoenix(m) === s) r.phoenix++
         r.ff += m.score[s]
         r.fa += m.score[1 - s]
         if (Math.abs(m.score[0] - m.score[1]) === 1) { r.deciders++; if (won) r.decidersWon++ }

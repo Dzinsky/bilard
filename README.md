@@ -23,4 +23,6 @@ Punkty za mecz: 2,5 za wygraną (1,25 na czas) i 2,5 do podziału według wygran
 Te same punkty układają tabelę grupy i sumują się w czterech rankingach sezonu: 8-ball, 9-ball, 10-ball i wspólnym.
 Domyślnie: 4 stoły, 8- i 10-ball do 3, 9-ball do 4. Z grupy wychodzą 2 osoby, na krzyż (A1–B2, B1–A2, C1–D2, D1–C2).
 Każda grupa gra na swoim stole (A na 1, B na 2…). Gdy skończy, jej stół dostaje grupa z największą liczbą meczów.
+Bonusy liczą się tylko do rankingów (`BONUSES` w `src/types.ts`): 8-ball: z kija +2; 9-ball: golden break +1, na 3 faule +1; 10-ball: z kija +2, na faule +1; feniks +2.
+Feniks (wygrana mimo prowadzenia rywala, któremu brakowało jednej partii) rozpoznaje się sam z przebiegu meczu.
 O kolejności w grupie decydują: punkty, mecz bezpośredni, shoot-out.

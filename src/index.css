@@ -202,3 +202,11 @@ td b { font-weight: 600 }
 .field h2 { margin: 0 }
 .break button { min-height: 60px; gap: 10px }
 .break [aria-pressed=false] .cue { visibility: hidden }
+.gold { color: var(--yellow); font-weight: 600 }
+.last { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px; color: var(--mute) }
+.verdict .last { padding: 0 }
+.last div, .frames li div { display: flex; flex-wrap: wrap; gap: 6px }
+.bonus { min-height: 44px; padding: 6px 12px; font-size: 15px }
+.verdict .bonus:not([aria-pressed=true]) { background: var(--bg) }
+.bonus[aria-pressed=true] { background: var(--yellow); border-color: var(--yellow); color: #17130a }
+.frames li { align-items: center }

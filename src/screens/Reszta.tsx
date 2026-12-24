@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { playerStats, uid } from '../logic'
 import { addPlayer, getData, parse, setData, update, useData } from '../store'
-import type { Player, Settings } from '../types'
+import { BONUSES, GAMES, PHOENIX, type Player, type Settings } from '../types'
 import { ConfirmButton, Header, plural, Sheet, Stepper, Tabs } from '../ui'
 
 export function Gracze() {
@@ -79,6 +79,7 @@ export function Ustawienia() {
             <li>Kolejne 2,5 pkt dzielą gracze według wygranych partii.</li>
             <li>Remis: po 2,5 pkt. Walkower: 5 i 0 pkt.</li>
             <li>Liczą się mecze w grupach i w drabince.</li>
+            <li>Bonusy, tylko do rankingu: {GAMES.map((g) => `${g}: ${BONUSES[g].map((b) => `${b.label.toLowerCase()} +${b.pts}`).join(', ')}`).join('; ')}. Feniks: +{PHOENIX}.</li>
             <li>Równe punkty w grupie: mecz bezpośredni, potem shoot-out.</li>
           </ul>
         </section>

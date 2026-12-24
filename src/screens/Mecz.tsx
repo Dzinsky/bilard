@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { act, allowsDraw, breakerNow, dependents, elapsed, homeTable, isLive, matchPoints, outcome, shotLeft, stageLabel, tableFor, timeUp } from '../logic'
+import { act, allowsDraw, bonusPoints, breakerNow, dependents, elapsed, fullRecord, homeTable, isLive, matchPoints, outcome, phoenix, phoenixPossible, shotLeft, stageLabel, tableFor, timeUp } from '../logic'
 import { beep, unlockSound } from '../sound'
 import { removeMatches, tMatches, updateMatch, useData } from '../store'
-import type { Id, Match, Side } from '../types'
+import { BONUSES, PHOENIX, type Id, type Match, type Side } from '../types'
 import { clock, ConfirmButton, go, Header, minutes, nameOf, points, Sheet, startMatch, Stepper, useNow } from '../ui'
 
 export default function Mecz({ id }: { id: Id }) {
@@ -97,7 +97,8 @@ function Board({ m }: { m: Match }) {
         ))}
       </div>
 
-      {live && winner === null && (
+      {live && winner === null && m.frames.length > 0 && running && <LastFrame m={m} names={names} set={set} />}
+      {live && winner === null && !(m.frames.length > 0 && running) && (
         <p className="tip">
           {!running ? 'Zegar stoi. Wznów, żeby liczyć partie.'
             : 'Dotknij gracza, który wygrał partię.'}
@@ -108,6 +109,8 @@ function Board({ m }: { m: Match }) {
         <section className="verdict">
           <h2>{winner === 'draw' ? `Remis ${m.score[0]}:${m.score[1]}` : `Wygrywa ${names[winner]} ${m.score[winner]}:${m.score[1 - winner]}`}</h2>
           {up && Math.max(...m.score) < m.raceTo && <p>Czas minął. Jeśli kończycie jeszcze partię, dodaj ją poniżej.</p>}
+          {phoenix(m) !== null && <p className="gold">Feniks! {names[phoenix(m)!]}{m.stage !== 'friendly' && `: +${PHOENIX} pkt do rankingu`}</p>}
+          {m.frames.length > 0 && <LastFrame m={m} names={names} set={set} />}
           <button type="button" className="primary wide" onClick={() => set((x) => act.finish(x, winner, Date.now()))}>Zatwierdź wynik</button>
           {up && Math.max(...m.score) < m.raceTo && (
             <div className="row">
@@ -143,7 +146,7 @@ function Board({ m }: { m: Match }) {
         </section>
       )}
 
-      {done && !m.bye && <Summary m={m} names={names} />}
+      {done && !m.bye && <Summary m={m} names={names} set={set} />}
 
       <div className="foot">
         {live && <button type="button" disabled={!m.frames.length} onClick={() => set(act.undo)}>Cofnij partię</button>}
@@ -181,7 +184,7 @@ function Shot({ m, now, names, running, set }: { m: Match; now: number; names: s
         {([0, 1] as Side[]).map((s) => (
           <button key={s} type="button" disabled={m.shot.extUsed[s] || !running} onClick={() => set((x) => act.shotExtend(x, s, Date.now()))}
             aria-label={`Przedłużenie dla: ${names[s]}`}>
-            +{m.shot.ext} s {names[s]}
+            +{m.shot.ext} s {names[s].split(' ')[0]}
           </button>
         ))}
         <button type="button" disabled={!running || (!on && left === 0)} onClick={() => set((x) => act.shotToggle(x, Date.now()))}>{on ? 'Stop' : 'Start'}</button>
@@ -190,20 +193,57 @@ function Shot({ m, now, names, running, set }: { m: Match; now: number; names: s
   )
 }
 
-function Summary({ m, names }: { m: Match; names: string[] }) {
-  const p = matchPoints(m)
-  const pts = m.stage !== 'friendly' && <p>Punkty: {names[0]} <b>{points(p[0])}</b>, {names[1]} <b>{points(p[1])}</b></p>
+type SetMatch = (f: (m: Match) => Match) => void
+
+function BonusChips({ m, i, set }: { m: Match; i: number; set: SetMatch }) {
+  return BONUSES[m.game].map((b) => (
+    <button key={b.kind} type="button" className="bonus" aria-pressed={m.frames[i].bonus === b.kind} onClick={() => set((x) => act.tag(x, i, b.kind))}>
+      {b.label}{m.stage !== 'friendly' && ` +${b.pts}`}
+    </button>
+  ))
+}
+
+function LastFrame({ m, names, set }: { m: Match; names: string[]; set: SetMatch }) {
+  const i = m.frames.length - 1
+  return <div className="last"><span>Partia {i + 1}: {names[m.frames[i].w]}</span><div><BonusChips m={m} i={i} set={set} /></div></div>
+}
+
+function Summary({ m, names, set }: { m: Match; names: string[]; set: SetMatch }) {
+  const p = matchPoints(m), b = bonusPoints(m), ph = phoenix(m), counted = m.stage !== 'friendly'
+  const pts = counted && (
+    <table>
+      <thead><tr><th>Punkty</th><th>Mecz</th><th>Bonusy</th><th>Do rankingu</th></tr></thead>
+      <tbody>{([0, 1] as Side[]).map((s) => <tr key={s}><td>{names[s]}</td><td>{points(p[s])}</td><td>{b[s] ? `+${b[s]}` : '–'}</td><td><b>{points(p[s] + b[s])}</b></td></tr>)}</tbody>
+    </table>
+  )
   if (m.walkover) return <section className="pad"><p>Walkower. Partie nie wchodzą do statystyk.</p>{pts}</section>
   return (
     <section className="pad">
+      {ph !== null && <p className="gold">Feniks: {names[ph]}{counted && `, +${PHOENIX} pkt`}</p>}
       {pts}
       {m.accMs > 60_000 && <p>Czas gry: {minutes(m.accMs)}{m.score[0] + m.score[1] > 0 && `, średnio ${minutes(m.accMs / (m.score[0] + m.score[1]))} na partię`}</p>}
       {m.frames.length > 0 && (
         <ol className="frames">
           {m.frames.map((f, i) => (
-            <li key={i} className={`s${f.w}`}><b>{i + 1}</b><span>{names[f.w]}</span><small>{clock(f.at - (m.frames[i - 1]?.at ?? 0))}</small></li>
+            <li key={i}><b>{i + 1}</b><span>{names[f.w]} <small>{clock(f.at - (m.frames[i - 1]?.at ?? 0))}</small></span><div><BonusChips m={m} i={i} set={set} /></div></li>
           ))}
         </ol>
+      )}
+      {!fullRecord(m) && (
+        <div>
+          <h2>Bonusy</h2>
+          {BONUSES[m.game].flatMap((x) => ([0, 1] as Side[]).filter((s) => m.score[s] > 0).map((s) => (
+            <Stepper key={x.kind + s} label={`${x.label}: ${names[s]}`} value={m.extra?.[x.kind]?.[s] ?? 0} min={0} max={m.score[s] - BONUSES[m.game].reduce((a, y) => a + (y.kind === x.kind ? 0 : m.extra?.[y.kind]?.[s] ?? 0), 0)}
+              onChange={(v) => set((y) => {
+                const n: [number, number] = [...(y.extra?.[x.kind] ?? [0, 0])]
+                n[s] = v
+                return { ...y, extra: { ...y.extra, [x.kind]: n } }
+              })} />
+          )))}
+          {phoenixPossible(m) && typeof m.winner === 'number' && (
+            <label className="check"><input type="checkbox" checked={!!m.extraPhoenix} onChange={(e) => { const on = e.target.checked; set((y) => ({ ...y, extraPhoenix: on })) }} />Feniks: {names[m.winner]}</label>
+          )}
+        </div>
       )}
     </section>
   )
