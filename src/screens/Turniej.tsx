@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { bracketMatches, canWithdraw, groupLetter, homeTable, isLive, isOut, koPositions, nextUp, pendingShootouts, placements, pointsEarned, queue, roundName, standings, status, unwithdraw, withdraw } from '../logic'
+import { bracketMatches, canWithdraw, groupLetter, homeTable, isLive, isOut, koPositions, nextUp, pendingShootouts, placements, pointsEarned, queue, roundName, standings, status, unwithdraw, valueOf, withdraw } from '../logic'
 import { addMatches, removeMatches, removeTournament, saveShootout, saveTournament, tMatches, useData } from '../store'
 import type { Id, Match, Tournament } from '../types'
-import { ConfirmButton, dateLabel, plural, Sheet, go, Header, MatchRow, nameOf, points, Tabs } from '../ui'
+import { ConfirmButton, dateLabel, plural, Sheet, go, Header, MatchRow, nameOf, num, points, Tabs } from '../ui'
 
 type Tab = 'mecze' | 'grupy' | 'drabinka' | 'wyniki'
 
@@ -145,7 +145,7 @@ function Groups({ t, ms }: { t: Tournament; ms: Match[] }) {
     const through = inKo.length ? inKo : table.map((x) => x.id).filter((id) => !isOut(t, id)).slice(0, t.advance)
     return (
       <section key={i}>
-        <h2>Grupa {groupLetter(i)}{homeTable(t, i) && <small className="at">stół {homeTable(t, i)}</small>}</h2>
+        <h2>Grupa {groupLetter(i)}<small className="at">{homeTable(t, i) && `stół ${homeTable(t, i)}, `}mecz za {num(valueOf(t, i))} pkt</small></h2>
         <table>
           <thead><tr><th>Gracz</th><th><abbr title="Wygrane, remisy i przegrane">W–R–P</abbr></th><th>Partie</th><th>Punkty</th></tr></thead>
           <tbody>

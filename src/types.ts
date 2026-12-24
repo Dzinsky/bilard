@@ -64,6 +64,7 @@ export interface Match {
   players: [Id | null, Id | null]
   score: [number, number]
   raceTo: number
+  value?: number // za ile punktów jest mecz; brak = 5 (drabinka)
   limitMin: number
   table: number | null
   frames: { w: Side; at: number; bonus?: Bonus }[] // at: ms czasu gry

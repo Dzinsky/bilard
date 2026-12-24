@@ -75,10 +75,10 @@ export function Ustawienia() {
         <section>
           <h2>Punktacja</h2>
           <ul className="rules">
-            <li>Wygrana: 2,5 pkt, a gdy mecz skończył czas: 1,25 pkt.</li>
-            <li>Kolejne 2,5 pkt dzielą gracze według wygranych partii.</li>
-            <li>Remis: po 2,5 pkt. Walkower: 5 i 0 pkt.</li>
-            <li>Liczą się mecze w grupach i w drabince.</li>
+            <li>Zwycięzca turnieju może zdobyć 30 pkt, nie licząc bonusów.</li>
+            <li>Mecz w drabince jest zawsze za 5 pkt. Reszta dzieli się po równo na mecze w grupie, np. przy 2 grupach po 6 osób mecz w grupie jest za 4 pkt.</li>
+            <li>Połowa punktów jest za wygraną, a gdy mecz skończył czas, ćwierć. Drugą połowę dzielą gracze według wygranych partii.</li>
+            <li>Remis: po połowie. Walkower: wszystkie punkty dla rywala.</li>
             <li>Bonusy, tylko do rankingu: {GAMES.map((g) => `${g}: ${BONUSES[g].map((b) => `${b.label.toLowerCase()} +${b.pts}`).join(', ')}`).join('; ')}. </li>
             <li>Feniks, +{PHOENIX} do rankingu: wygrana od stanu 0:2 w meczu do 3 albo 0:3 w meczu do 4.</li>
             <li>Równe punkty w grupie: mecz bezpośredni, potem shoot-out.</li>

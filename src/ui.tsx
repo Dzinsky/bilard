@@ -37,6 +37,7 @@ export const dateLabel = (iso: string) =>
   new Date(`${iso}T12:00`).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })
 export const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '–')
 export const points = (n: number) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+export const num = (n: number) => n.toLocaleString('pl-PL', { maximumFractionDigits: 2 })
 export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
 export const plural = (n: number, one: string, few: string, many: string) =>
   `${n} ${n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many}`

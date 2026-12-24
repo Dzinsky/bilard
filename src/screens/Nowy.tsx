@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { currentTournament, drawGroups, groupCount, groupLetter, groupMatches, MAX_PLAYERS, MIN_PLAYERS, newMatch, uid } from '../logic'
+import { canPickGroups, currentTournament, drawGroups, groupCount, groupLetter, groupMatches, groupValue, KO_VALUE, MAX_PLAYERS, MIN_PLAYERS, newMatch, uid } from '../logic'
 import { addMatches, addPlayer, saveTournament, useData } from '../store'
 import { GAMES, RACE, type Game, type Id, type Tournament } from '../types'
-import { go, Header, nameOf, plural, Stepper, Tabs } from '../ui'
+import { go, Header, nameOf, num, plural, Stepper, Tabs } from '../ui'
 
 export function PlayerPicker({ value, onChange, max }: { value: Id[]; onChange: (v: Id[]) => void; max: number }) {
   const d = useData()
@@ -43,6 +43,7 @@ export default function Nowy() {
     game: '8-ball' as Game, raceGroup: RACE['8-ball'], raceKo: RACE['8-ball'],
     limitMin: last?.limitMin ?? 45, tables: 4, thirdPlace: last?.thirdPlace ?? true,
   })
+  const [wanted, setWanted] = useState<'2' | '4' | null>(null) // wybór liczby grup, gdy jest możliwy
   const [groups, setGroups] = useState<Id[][] | null>(null)
   const [picked, setPicked] = useState<Id | null>(null)
   const set = (x: Partial<typeof o>) => setO({ ...o, ...x })
@@ -55,8 +56,11 @@ export default function Nowy() {
     </>
   )
 
-  const n = ids.length, gc = groupCount(n), ok = n >= MIN_PLAYERS && n <= MAX_PLAYERS
-  const games = Array.from({ length: gc }, (_, i) => Math.ceil((n - i) / gc)).reduce((a, x) => a + (x * (x - 1)) / 2, 0)
+  const n = ids.length, gc = canPickGroups(n) && wanted ? Number(wanted) : groupCount(n), ok = n >= MIN_PLAYERS && n <= MAX_PLAYERS
+  const sizes = (k: number) => Array.from({ length: k }, (_, i) => Math.ceil((n - i) / k))
+  const per = (k: number) => [...new Set(sizes(k))].reverse().join('–')
+  const values = [...new Set(sizes(gc))].map((x) => num(groupValue(x, gc, ADVANCE))).join(' lub ')
+  const games = sizes(gc).reduce((a, x) => a + (x * (x - 1)) / 2, 0)
   const koGames = gc * ADVANCE - 1 + Number(o.thirdPlace)
 
   const draw = () => { setPicked(null); setGroups(drawGroups(ids, gc)); scrollTo(0, 0) }
@@ -103,6 +107,12 @@ export default function Nowy() {
           {n === 0 && lastIds.length > 0 && <button type="button" className="wide again" onClick={() => setIds(lastIds)}>Zaznacz graczy z ostatniego turnieju</button>}
           <PlayerPicker value={ids} onChange={setIds} max={MAX_PLAYERS} />
         </section>
+        {ok && canPickGroups(n) && (
+          <section>
+            <h2>Grupy</h2>
+            <Tabs label="Liczba grup" value={gc === 4 ? '4' : '2'} options={[['4', `4 grupy po ${per(4)}`], ['2', `2 grupy po ${per(2)}`]]} onChange={setWanted} />
+          </section>
+        )}
         <section>
           <h2>Zasady</h2>
           <Stepper label="Grupy: do ilu wygranych" value={o.raceGroup} min={1} max={25} onChange={(v) => set({ raceGroup: v })} />
@@ -117,7 +127,7 @@ export default function Nowy() {
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Data turnieju" />
         </section>
         <p className="tip left">{ok
-          ? `${gc} grupy, z każdej wychodzą ${ADVANCE} osoby, na krzyż. Razem ${plural(games + koGames, 'mecz', 'mecze', 'meczów')}: ${games} w grupach i ${koGames} w drabince.`
+          ? `${gc} grupy po ${per(gc)}, z każdej wychodzą ${ADVANCE} osoby, na krzyż do ${gc === 4 ? 'ćwierćfinałów' : 'półfinałów'}. Razem ${plural(games + koGames, 'mecz', 'mecze', 'meczów')}: ${games} w grupach (za ${values} pkt) i ${koGames} w drabince (za ${KO_VALUE} pkt).`
           : `Wybierz od ${MIN_PLAYERS} do ${MAX_PLAYERS} graczy.`}</p>
         <button type="button" className="primary wide big" disabled={!ok} onClick={draw}>Losuj grupy</button>
       </main>

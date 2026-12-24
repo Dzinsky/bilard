@@ -169,6 +169,10 @@ describe('stoły', () => {
     const next = live.map((m) => (L.isLive(m) && m.group === 1 ? win(m, 0) : m))
     expect(L.nextUp(t, next).map((x) => [x.table, x.m.group])).toEqual([[2, 1]])
   })
+  it('przy 2 grupach dodatkowe stoły dzielą się po równo', () => {
+    const u = T({ tables: 4, groups: ['a', 'b'].map((g) => [1, 2, 3, 4, 5, 6].map((i) => g + i)) })
+    expect(L.nextUp(u, L.groupMatches(u, S)).map((x) => [x.table, x.m.group])).toEqual([[1, 0], [2, 1], [3, 0], [4, 1]])
+  })
   it('stół grupy, która skończyła, bierze ta z największą liczbą meczów, z wolnymi graczami', () => {
     let n = 0
     const ms = start(L.groupMatches(t, S).map((m) => (m.group === 0 || (m.group === 1 && n++ < 2) ? win(m, 0) : m)))
@@ -238,6 +242,46 @@ describe('mecz', () => {
     const m = L.act.frame(m0(), 0, 1)
     expect(L.breakerNow(m, 'alternate')).toBe(1)
     expect(L.breakerNow(m, 'winner')).toBe(0)
+  })
+})
+
+describe('wartość meczów', () => {
+  const low = (m: Match) => (m.players[0]! < m.players[1]! ? 0 : 1) as Side
+  const pad = (n: number) => Array.from({ length: n }, (_, i) => String.fromCharCode(97 + i))
+  const best = (t: Tournament) => {
+    // wszystkie mecze do zera: zwycięzca zbiera maksimum
+    let ms = L.groupMatches(t, S)
+    while (L.status(t, ms) !== 'done') {
+      if (L.status(t, ms) === 'draw') ms = [...ms, ...L.bracketMatches(t, L.koPositions(t, ms), S, ms.length)]
+      const m = ms.find((x) => x.winner === null && x.players.every(Boolean))!
+      ms = L.propagate(ms.map((x) => (x === m ? win(x, low(x), 0) : x)))
+    }
+    return { ms, pts: L.pointsEarned(ms), first: L.placements(t, ms)[0].id }
+  }
+  it('przykłady klubowe', () => {
+    const v = (n: number, k: number) => L.groupValue(n / k, k, 2)
+    expect([v(16, 4), v(12, 4), v(12, 2), v(10, 2)]).toEqual([5, 7.5, 4, 5])
+    expect(v(8, 2)).toBeCloseTo(20 / 3)
+  })
+  it('zwycięzca bez straty partii ma zawsze 30 pkt, przy każdej liczbie graczy i grup', () => {
+    for (let n = L.MIN_PLAYERS; n <= L.MAX_PLAYERS; n++) for (const k of L.canPickGroups(n) ? [2, 4] : [2]) {
+      const p = pad(n), t = T({ groups: Array.from({ length: k }, (_, g) => p.filter((_, i) => i % k === g)) })
+      const x = best(t)
+      expect(x.first).toBe('a')
+      expect(x.pts.get('a')!.match).toBeCloseTo(30)
+      expect(x.ms.filter((m) => m.stage !== 'group').every((m) => Math.max(...L.matchPoints(m)) === 5)).toBe(true)
+    }
+  })
+  it('nierówne grupy: w mniejszej mecz jest za więcej', () => {
+    const t = T({ groups: [['a', 'b', 'c', 'd'], ['e', 'f', 'g'], ['h', 'i', 'j', 'k'], ['l', 'm', 'n', 'o']] })
+    expect([0, 1].map((g) => L.valueOf(t, g))).toEqual([5, 7.5])
+  })
+  it('podział punktów skaluje się z wartością meczu', () => {
+    const m = L.newMatch({ seasonId: 's', game: '8-ball', raceTo: 3, limitMin: 0, stage: 'group', players: ['a', 'b'], value: 4 }, S)
+    expect(L.matchPoints(L.act.manual(m, [3, 1], 1))).toEqual([3.5, 0.5])
+    expect(L.matchPoints(L.act.manual(m, [2, 0], 1))).toEqual([3, 0]) // na czas
+    expect(L.matchPoints(L.act.manual(m, [1, 1], 1))).toEqual([2, 2])
+    expect(L.matchPoints(L.act.walkover(m, 1, 1))).toEqual([0, 4])
   })
 })
 
@@ -351,12 +395,12 @@ describe('sezon', () => {
     const ms = [...full(t8, low), ...full(t9, (m) => (1 - low(m)) as Side), win(fr, 0)]
     const d = { tournaments: { t8, t9 }, matches: Object.fromEntries(ms.map((m) => [m.id, m])), settings: S } as unknown as Data
     const [all, r8, r9, r10] = [undefined, '8-ball', '9-ball', '10-ball'].map((x) => L.ranking(d, 's', x as never))
-    expect(r8[0]).toMatchObject({ id: 'p0', points: 5 * 4.375, tournaments: 1, titles: 1 })
+    expect(r8[0]).toMatchObject({ id: 'p0', points: 30 * 0.875, tournaments: 1, titles: 1 })
     expect(r9[0]).toMatchObject({ id: 'p7', titles: 1 })
     expect(r10).toEqual([])
     const of = (r: L.RankRow[], id: string) => r.find((x) => x.id === id)?.points ?? 0
     for (const id of ids(8)) expect(of(all, id)).toBeCloseTo(of(r8, id) + of(r9, id))
-    expect(all.reduce((a, x) => a + x.points, 0)).toBeCloseTo(2 * 16 * 5)
+    expect(all.reduce((a, x) => a + x.points, 0)).toBeCloseTo(2 * (12 * 20 / 3 + 4 * 5))
     expect(ms.filter((m) => m.stage === 'ko' || m.stage === 'third').every((m) => m.limitMin === 0)).toBe(true)
     expect(ms.filter((m) => m.stage === 'group').every((m) => m.limitMin === 45)).toBe(true)
   })

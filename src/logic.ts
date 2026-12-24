@@ -18,8 +18,18 @@ export function shuffle<T>(xs: readonly T[], rnd: () => number = Math.random): T
 export const MIN_PLAYERS = 6
 export const MAX_PLAYERS = 16
 
-/** Standardowo 4 grupy. Poniżej 12 osób 2, bo grupy byłyby dwuosobowe. */
-export const groupCount = (n: number) => (n >= 12 ? 4 : 2)
+/** Od 12 osób można wybrać 4 albo 2 grupy (standardowo 4). Poniżej zawsze 2. */
+export const canPickGroups = (n: number) => n >= 12
+export const groupCount = (n: number) => (canPickGroups(n) ? 4 : 2)
+
+export const KO_VALUE = 5
+export const MAX_POINTS = 30
+/**
+ * Za ile punktów jest mecz w grupie danej wielkości. Zwycięzca turnieju może zdobyć 30 pkt (bez bonusów):
+ * po 5 za każdą rundę drabinki, a reszta dzieli się po równo na jego mecze w grupie.
+ */
+export const groupValue = (size: number, groups: number, advance: number) =>
+  (MAX_POINTS - KO_VALUE * Math.ceil(Math.log2(groups * advance))) / (size - 1)
 
 export function drawGroups(ids: Id[], count: number, rnd?: () => number): Id[][] {
   const groups: Id[][] = Array.from({ length: count }, () => [])
@@ -60,12 +70,15 @@ const base = (t: Tournament, stage: Stage) => ({
   raceTo: stage === 'group' ? t.raceGroup : t.raceKo,
 })
 
+export const valueOf = (t: Tournament, g: number) =>
+  t.format === 'groups+ko' ? groupValue(t.groups[g].length, t.groups.length, t.advance) : KO_VALUE
+
 export function groupMatches(t: Tournament, s: Settings): Match[] {
   const byGroup = t.groups.map(roundRobin)
   const out: Match[] = []
   for (let r = 0; r < Math.max(...byGroup.map((g) => g.length)); r++)
     byGroup.forEach((rounds, g) => rounds[r]?.forEach((pair, slot) =>
-      out.push(newMatch({ ...base(t, 'group'), group: g, round: r, slot, order: out.length, players: [...pair] }, s))))
+      out.push(newMatch({ ...base(t, 'group'), group: g, round: r, slot, order: out.length, players: [...pair], value: valueOf(t, g) }, s))))
   return out
 }
 
@@ -74,16 +87,18 @@ export const loserOf = (m: Match): Id | null => (typeof m.winner === 'number' ? 
 export const allowsDraw = (m: Match) => m.stage === 'group' || m.stage === 'friendly'
 
 /**
- * Punkty za mecz: 2,5 za wygraną (1,25, gdy skończył ją czas) i 2,5 do podziału
- * proporcjonalnie do wygranych partii. Remis: po 2,5. Walkower: 5 i 0.
+ * Punkty za mecz: połowa wartości za wygraną (ćwierć, gdy skończył ją czas), a druga połowa do podziału
+ * proporcjonalnie do wygranych partii. Remis: po połowie. Walkower: wszystko i 0.
+ * Mecz za 5 pkt daje więc 2,5 (1,25) i 2,5 do podziału.
  */
 export function matchPoints(m: Match): [number, number] {
   if (m.winner === null || m.bye) return [0, 0]
-  if (m.winner === 'draw') return [2.5, 2.5]
+  const half = (m.value ?? KO_VALUE) / 2
+  if (m.winner === 'draw') return [half, half]
   const total = m.score[0] + m.score[1]
   if (m.walkover && !total) return [0, 0] // zrezygnowali obaj
-  const bonus = Math.max(...m.score) >= m.raceTo ? 2.5 : 1.25
-  return ([0, 1] as Side[]).map((s) => (m.winner === s ? bonus : 0) + (total ? (2.5 * m.score[s]) / total : 0)) as [number, number]
+  const bonus = Math.max(...m.score) >= m.raceTo ? half : half / 2
+  return ([0, 1] as Side[]).map((s) => (m.winner === s ? bonus : 0) + (total ? (half * m.score[s]) / total : 0)) as [number, number]
 }
 
 /** Czy znamy przebieg wszystkich partii (a nie tylko wynik wpisany ręcznie). */
@@ -478,7 +493,8 @@ export function nextUp(t: Tournament, ms: Match[]): { m: Match; table: number }[
   const out: { m: Match; table: number }[] = []
   const busy = new Set<Id>()
   let waiting = queue(ms).filter((x) => x.ready).map((x) => x.m)
-  const left = (g: number) => ms.filter((m) => m.stage === 'group' && m.group === g && m.winner === null).length
+  /** Ile meczów grupy czeka jeszcze bez stołu. */
+  const left = (g: number) => ms.filter((m) => m.stage === 'group' && m.group === g && m.winner === null && !isLive(m) && !out.some((x) => x.m === m)).length
   const take = (table: number, ok: (m: Match) => boolean) => {
     const m = waiting.find((x) => ok(x) && !x.players.some((p) => busy.has(p!)))
     if (!m) return
@@ -490,8 +506,11 @@ export function nextUp(t: Tournament, ms: Match[]): { m: Match; table: number }[
     && ms.some((m) => m.stage === 'group' && m.group === g && m.winner === null && !isLive(m)))
   const free = freeTables(t, ms)
   for (const n of free) if (owner(n) >= 0) take(n, (m) => m.stage === 'group' && m.group === owner(n))
-  waiting = waiting.sort((x, y) => (x.stage === 'group' && y.stage === 'group' ? left(y.group) - left(x.group) : 0) || x.order - y.order)
-  for (const n of free) if (owner(n) < 0) take(n, () => true)
+  for (const n of free) {
+    if (owner(n) >= 0) continue
+    waiting.sort((x, y) => (x.stage === 'group' && y.stage === 'group' ? left(y.group) - left(x.group) : 0) || x.order - y.order)
+    take(n, () => true)
+  }
   return out.sort((x, y) => x.table - y.table)
 }
 

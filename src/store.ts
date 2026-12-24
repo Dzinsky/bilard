@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { settle, uid } from './logic'
+import { settle, uid, valueOf } from './logic'
 import type { Data, Id, Match, Tournament } from './types'
 
 const KEY = 'bilard'
@@ -19,6 +19,9 @@ export function parse(json: string): Data | null {
     if (d?.v !== 1 || !d.players || !d.matches || !d.tournaments || !d.seasons?.[d.activeSeason] || !d.settings) return null
     // Starsze zapisy miały limit czasu także w drabince.
     for (const m of Object.values(d.matches)) if (m.stage === 'ko' || m.stage === 'third') m.limitMin = 0
+    // Starsze zapisy nie miały wartości meczu w grupie.
+    for (const m of Object.values(d.matches))
+      if (m.stage === 'group' && m.value === undefined && m.tournamentId && d.tournaments[m.tournamentId]) m.value = valueOf(d.tournaments[m.tournamentId], m.group)
     return d
   } catch { return null }
 }
