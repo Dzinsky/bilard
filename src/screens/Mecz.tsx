@@ -108,16 +108,19 @@ function Board({ m }: { m: Match }) {
       {winner !== null && (
         <section className="verdict">
           <h2>{winner === 'draw' ? `Remis ${m.score[0]}:${m.score[1]}` : `Wygrywa ${names[winner]} ${m.score[winner]}:${m.score[1 - winner]}`}</h2>
-          {up && Math.max(...m.score) < m.raceTo && <p>Czas minął. Jeśli kończycie jeszcze partię, dodaj ją poniżej.</p>}
+          {up && Math.max(...m.score) < m.raceTo && <p>Czas minął. Przerwana partia się nie liczy.</p>}
           {phoenix(m) !== null && <p className="gold">Feniks! {names[phoenix(m)!]}{isRanked(m) && `: +${PHOENIX} pkt do rankingu`}</p>}
           {m.frames.length > 0 && <LastFrame m={m} names={names} set={set} />}
           <button type="button" className="primary wide" onClick={() => set((x) => act.finish(x, winner, Date.now()))}>Zatwierdź wynik</button>
-          {up && Math.max(...m.score) < m.raceTo && (
-            <div className="row">
+          {up && Math.max(...m.score) < m.raceTo && (m.frames.at(-1)?.at ?? 0) < m.limitMin * 60_000 && (
+            <details>
+              <summary>Ostatnie uderzenie przed dzwonkiem wygrało partię</summary>
+              <div className="row">
               {([0, 1] as Side[]).map((s) => (
                 <button key={s} type="button" onClick={() => set((x) => ({ ...act.frame({ ...x, limitMin: 0 }, s, Date.now()), limitMin: x.limitMin }))}>+1 {names[s]}</button>
               ))}
-            </div>
+              </div>
+            </details>
           )}
         </section>
       )}

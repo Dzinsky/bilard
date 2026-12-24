@@ -18,7 +18,7 @@ npx vite build --mode single --outDir dist-single   # cała aplikacja w jednym p
 
 Każdy push na `main` publikuje aplikację na GitHub Pages (`.github/workflows/pages.yml`).
 
-Zasady (`src/logic.ts`): po upływie czasu wygrywa prowadzący. Remis jest możliwy tylko w grupach. Drabinka nie ma limitu czasu.
+Zasady (`src/logic.ts`): po upływie czasu partii się nie dogrywa i wygrywa prowadzący. Remis jest możliwy tylko w grupach. Drabinka nie ma limitu czasu.
 Zwycięzca turnieju może zdobyć 30 pkt bez bonusów: mecz w drabince jest za 5, a reszta dzieli się po równo na mecze w grupie (4×4: 5, 4×3: 7,5, 2×6: 4, 2×5: 5, 2×4: 6,67).
 Połowa punktów za wygraną (ćwierć na czas), połowa do podziału według wygranych partii; remis po połowie; walkower: wszystko dla rywala.
 Te same punkty układają tabelę grupy i sumują się w czterech rankingach sezonu: 8-ball, 9-ball, 10-ball i wspólnym.

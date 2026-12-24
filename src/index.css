@@ -212,3 +212,4 @@ td b { font-weight: 600 }
 .verdict .bonus:not([aria-pressed=true]) { background: var(--bg) }
 .bonus[aria-pressed=true] { background: var(--yellow); border-color: var(--yellow); color: #17130a }
 .frames li { align-items: center }
+summary { min-height: 44px; display: flex; align-items: center; color: var(--mute); cursor: pointer; text-decoration: underline; text-underline-offset: 3px }

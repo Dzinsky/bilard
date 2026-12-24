@@ -26,7 +26,6 @@ Ryzyko: gdy zbliża się koniec limitu w grupie, prowadzący albo słabszy gracz
 Kłopot z shot clockiem: potrzebna jest osoba, która go obsługuje, i nie wiadomo, jak zrobić to uczciwie.
 
 Pomysły do rozważenia:
-- bez shot clocka: po upływie czasu zawsze dogrywa się rozpoczętą partię
 - shot clock tylko na ostatnie minuty meczu, na prośbę gracza; obsługuje ktoś, kto akurat nie gra
 - bez obsługi, jak zegar szachowy: każdy po swoim uderzeniu sam dotyka telefonu przy stole
 - ile sekund, i czy po rozbiciu dłużej
@@ -43,7 +42,6 @@ Finał sezonu dla pierwszej ósemki rankingu wspólnego. Ranking pokazuje już l
 - Nierówne grupy, np. przy 15 osobach: teraz w czwórce mecz jest za 5, a w trójce za 7,5. Czy tak ma być?
 - Losowanie grup: w pełni losowe czy najlepsi z rankingu w różnych grupach?
 - Spóźnialscy: czy dopisywać gracza po starcie turnieju?
-- Koniec czasu w trakcie partii: dogrywać czy przerywać? Teraz można jedno i drugie.
 
 ## Na końcu
 
