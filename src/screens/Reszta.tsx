@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { playerStats, uid } from '../logic'
-import { addPlayer, getData, parse, setData, update, useData } from '../store'
+import { cloud } from '../sync'
+import { CloudSection, download } from './Baza'
+import { addPlayer, getData, parse, setSound, update, useData } from '../store'
 import { BONUSES, GAMES, PHOENIX, type Player, type Settings } from '../types'
 import { ConfirmButton, Header, plural, Sheet, Stepper, Tabs } from '../ui'
 
@@ -57,20 +59,21 @@ export function Ustawienia() {
   const file = (f: File) => f.text().then((txt) => {
     const x = parse(txt)
     if (!x) return setMsg('To nie jest kopia zapasowa tej aplikacji. Nic nie zmieniono.')
-    setData(x)
+    update(() => x)
     setMsg('Kopia wczytana.')
   })
   return (
     <>
       <Header title="Ustawienia" />
       <main>
+        {cloud && <CloudSection />}
         <section>
           <h2>Mecz</h2>
           <Stepper label="Czas na uderzenie" value={s.shotSec} min={10} max={120} step={5} format={(v) => `${v} s`} onChange={(v) => set({ shotSec: v })} />
           <Stepper label="Przedłużenie" value={s.extSec} min={5} max={120} step={5} format={(v) => `${v} s`} onChange={(v) => set({ extSec: v })} />
           <small>Dotyczy nowych turniejów i meczów.</small>
           <Tabs label="Rozbicie" value={s.breakRule} options={[['alternate', 'Rozbicie na zmianę'], ['winner', 'Rozbija zwycięzca']]} onChange={(breakRule) => set({ breakRule })} />
-          <label className="check"><input type="checkbox" checked={s.sound} onChange={(e) => set({ sound: e.target.checked })} />Dźwięk zegara</label>
+          <label className="check"><input type="checkbox" checked={s.sound} onChange={(e) => setSound(e.target.checked)} />Dźwięk zegara</label>
         </section>
         <section>
           <h2>Punktacja</h2>
@@ -101,20 +104,14 @@ export function Ustawienia() {
         </section>
         <section>
           <h2>Dane</h2>
-          <p>Na razie wszystko jest zapisane tylko na tym urządzeniu. Pobieraj kopię po każdym turnieju.</p>
+          <p>{cloud ? 'Kopia zawiera wszystkie wspólne dane.' : 'Na razie wszystko jest zapisane tylko na tym urządzeniu. Pobieraj kopię po każdym turnieju.'}</p>
           <div className="row">
-            <button type="button" onClick={() => {
-              const a = document.createElement('a')
-              a.href = URL.createObjectURL(new Blob([JSON.stringify(getData())], { type: 'application/json' }))
-              a.download = `bilard-${new Date().toLocaleDateString('sv')}.json`
-              a.click()
-              setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-            }}>Pobierz kopię</button>
+            <button type="button" onClick={() => download(JSON.stringify(getData()), 'bilard')}>Pobierz kopię</button>
             <label className="btn">Wczytaj kopię<input type="file" accept=".json,application/json" className="sr" onChange={(e) => { const f = e.target.files?.[0]; if (f) void file(f); e.target.value = '' }} /></label>
           </div>
-          <small>Wczytanie kopii zastępuje obecne dane.</small>
+          <small>Wczytanie kopii zastępuje obecne dane{cloud ? ' u wszystkich' : ''}.</small>
           {msg && <p role="status">{msg}</p>}
-          <ConfirmButton label="Usuń wszystkie dane" question="Znikną wszyscy gracze, turnieje i mecze. Ustawienia zostaną. Tego nie da się cofnąć." action="Usuń wszystko"
+          <ConfirmButton label="Usuń wszystkie dane" question={`Znikną wszyscy gracze, turnieje i mecze${cloud ? ', u wszystkich w klubie' : ''}. Ustawienia zostaną. Tego nie da się cofnąć.`} action="Usuń wszystko"
             onConfirm={() => { update(() => ({ players: {}, tournaments: {}, matches: {} })); setMsg('Dane usunięte.') }} />
         </section>
       </main>

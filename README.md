@@ -6,7 +6,10 @@ Aplikacja do klubowych turniejów bilardowych (8-, 9- i 10-ball).
 - **Turniej:** jeden trwający naraz, do 16 graczy, 4 grupy „każdy z każdym” (od 12 osób do wyboru 4 albo 2, poniżej zawsze 2), kolejność meczów i stoły, tabele, drabinka pucharowa
 - **Sezon:** ranking, wszystkie mecze, statystyki i pojedynki graczy
 
-Dane są na razie zapisane na urządzeniu (Ustawienia → Pobierz kopię). Wspólna baza w Supabase: do zrobienia.
+Dane są zapisane na urządzeniu (Ustawienia → Pobierz kopię), a po podłączeniu Supabase także we wspólnej bazie.
+
+Wspólna baza: uruchom `supabase/schema.sql` w SQL Editor, ustaw kod klubu (`select klub.ustaw_kod('…')`), a adres projektu i klucz publishable wpisz w `src/config.ts`.
+Oglądać może każdy, wpisywać tylko telefon z kodem. Bez internetu zmiany czekają w telefonie. Łączenie zmian: `src/merge.ts`, wysyłanie i pobieranie: `src/sync.ts`.
 
 ```bash
 npm install

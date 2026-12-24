@@ -56,4 +56,3 @@ Finał sezonu dla pierwszej ósemki rankingu wspólnego. Ranking pokazuje już l
 ## Na końcu
 
 - Wspólna baza w Supabase (osobny projekt), żeby wpisywać wyniki z telefonu przy każdym stole. Oglądać może każdy, wpisywanie po podaniu kodu klubu.
-- GitHub: nowe repozytorium `bilard` i publikacja strony.

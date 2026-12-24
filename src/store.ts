@@ -52,7 +52,17 @@ export function setData(d: Data) {
   try { localStorage.setItem(KEY, JSON.stringify(d)); saveError = false } catch { saveError = true }
   emit()
 }
-export const update = (fn: (d: Data) => Partial<Data>) => setData({ ...data, ...fn(data) })
+/** Bez kodu klubu wspólnych danych nie można zmieniać (sync.ts). */
+let guard = () => true
+export const setGuard = (g: () => boolean) => { guard = g }
+export const onChange = (f: () => void) => { subs.add(f) }
+export const update = (fn: (d: Data) => Partial<Data>) => { if (guard()) setData({ ...data, ...fn(data) }) }
+export const setSound = (sound: boolean) => setData({ ...data, settings: { ...data.settings, sound } })
+/** Czyta dane od nowa, gdy zapisała je druga karta. */
+export function reload() {
+  const d = parse(localStorage.getItem(KEY) ?? '')
+  if (d) { data = d; emit() }
+}
 
 // Ta sama aplikacja otwarta w drugiej karcie
 addEventListener('storage', (e) => {

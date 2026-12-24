@@ -323,9 +323,10 @@ export function bracketMatches(t: Tournament, positions: (Id | null)[], s: Setti
   let order = firstOrder
   for (let r = 0; r < rounds; r++) {
     const third = r === rounds - 1 && rounds > 1 && t.thirdPlace && positions.filter(Boolean).length >= 4
-    if (third) out.push(newMatch({ ...base(t, 'third'), round: r, order: order++ }, s))
+    if (third) out.push({ ...newMatch({ ...base(t, 'third'), round: r, order: order++ }, s), id: `${t.id}-3` })
     for (let slot = 0; slot < positions.length / 2 ** (r + 1); slot++) {
-      const m = newMatch({ ...base(t, 'ko'), round: r, slot, order: order++ }, s)
+      // Stałe id: drabinka ułożona naraz na dwóch telefonach to wciąż jedna drabinka.
+      const m = { ...newMatch({ ...base(t, 'ko'), round: r, slot, order: order++ }, s), id: `${t.id}-ko-${r}-${slot}` }
       if (r === 0) {
         m.players = [positions[slot * 2], positions[slot * 2 + 1]]
         if (!m.players[0] || !m.players[1]) { m.bye = true; m.winner = m.players[0] ? 0 : 1 }

@@ -1,6 +1,7 @@
 import { demo } from '../demo'
 import { currentTournament, placements } from '../logic'
 import { setData, tMatches, useData } from '../store'
+import { cloud } from '../sync'
 import type { Tournament } from '../types'
 import { dateLabel, Header, nameOf } from '../ui'
 import Turniej, { LiveFriendlies } from './Turniej'
@@ -23,7 +24,7 @@ export default function Start() {
           <section className="empty">
             <h2>Zacznij od pierwszego turnieju</h2>
             <p>Wybierzesz do 16 graczy, a aplikacja rozlosuje 4 grupy i ułoży kolejność meczów.</p>
-            <button type="button" onClick={() => setData(demo(d))}>Obejrzyj na przykładowych danych</button>
+            {!cloud && <button type="button" onClick={() => setData(demo(d))}>Obejrzyj na przykładowych danych</button>}
           </section>
         )}
       </main>
