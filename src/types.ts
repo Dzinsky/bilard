@@ -34,7 +34,7 @@ export interface Tournament {
   shootouts?: Id[][] // rozegrane shoot-outy: kolejność graczy, od najlepszego
   tables: number
   advance: number // ilu wychodzi z grupy
-  thirdPlace: boolean
+  thirdPlace: boolean // tylko w starszych zapisach; dziś zawsze false
   groups: Id[][] // przy samej drabince: jedna lista w kolejności rozstawienia
 }
 

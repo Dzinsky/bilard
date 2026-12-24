@@ -84,6 +84,8 @@ export function groupMatches(t: Tournament, s: Settings): Match[] {
 
 export const winnerOf = (m: Match): Id | null => (typeof m.winner === 'number' ? m.players[m.winner] : null)
 export const loserOf = (m: Match): Id | null => (typeof m.winner === 'number' ? m.players[1 - m.winner] : null)
+/** Do rankingu liczą się grupy i drabinka; mecz o 3. miejsce i towarzyskie nie. */
+export const isRanked = (m: Match) => m.stage === 'group' || m.stage === 'ko'
 export const allowsDraw = (m: Match) => m.stage === 'group' || m.stage === 'friendly'
 
 /**
@@ -549,11 +551,11 @@ export function placements(t: Tournament, ms: Match[]): { id: Id; place: number 
   return out.sort((a, b) => a.place - b.place)
 }
 
-/** Punkty graczy z meczów turniejowych: grup i drabinki, osobno bonusy. Mecze towarzyskie się nie liczą. */
+/** Punkty graczy z grup i drabinki, osobno bonusy. */
 export function pointsEarned(ms: Match[]): Map<Id, { match: number; bonus: number }> {
   const out = new Map<Id, { match: number; bonus: number }>()
   for (const m of ms) {
-    if (m.winner === null || m.bye || m.stage === 'friendly') continue
+    if (m.winner === null || m.bye || !isRanked(m)) continue
     const pts = matchPoints(m), extra = bonusPoints(m)
     for (const s of [0, 1] as Side[]) {
       const x = out.get(m.players[s]!) ?? { match: 0, bonus: 0 }

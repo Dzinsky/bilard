@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { act, allowsDraw, bonusPoints, breakerNow, dependents, elapsed, fullRecord, homeTable, isLive, matchPoints, outcome, phoenix, phoenixPossible, shotLeft, stageLabel, tableFor, timeUp } from '../logic'
+import { act, allowsDraw, bonusPoints, breakerNow, dependents, elapsed, fullRecord, homeTable, isLive, isRanked, matchPoints, outcome, phoenix, phoenixPossible, shotLeft, stageLabel, tableFor, timeUp } from '../logic'
 import { beep, unlockSound } from '../sound'
 import { removeMatches, tMatches, updateMatch, useData } from '../store'
 import { BONUSES, PHOENIX, type Id, type Match, type Side } from '../types'
@@ -109,7 +109,7 @@ function Board({ m }: { m: Match }) {
         <section className="verdict">
           <h2>{winner === 'draw' ? `Remis ${m.score[0]}:${m.score[1]}` : `Wygrywa ${names[winner]} ${m.score[winner]}:${m.score[1 - winner]}`}</h2>
           {up && Math.max(...m.score) < m.raceTo && <p>Czas minął. Jeśli kończycie jeszcze partię, dodaj ją poniżej.</p>}
-          {phoenix(m) !== null && <p className="gold">Feniks! {names[phoenix(m)!]}{m.stage !== 'friendly' && `: +${PHOENIX} pkt do rankingu`}</p>}
+          {phoenix(m) !== null && <p className="gold">Feniks! {names[phoenix(m)!]}{isRanked(m) && `: +${PHOENIX} pkt do rankingu`}</p>}
           {m.frames.length > 0 && <LastFrame m={m} names={names} set={set} />}
           <button type="button" className="primary wide" onClick={() => set((x) => act.finish(x, winner, Date.now()))}>Zatwierdź wynik</button>
           {up && Math.max(...m.score) < m.raceTo && (
@@ -198,7 +198,7 @@ type SetMatch = (f: (m: Match) => Match) => void
 function BonusChips({ m, i, set }: { m: Match; i: number; set: SetMatch }) {
   return BONUSES[m.game].map((b) => (
     <button key={b.kind} type="button" className="bonus" aria-pressed={m.frames[i].bonus === b.kind} onClick={() => set((x) => act.tag(x, i, b.kind))}>
-      {b.label}{m.stage !== 'friendly' && ` +${b.pts}`}
+      {b.label}{isRanked(m) && ` +${b.pts}`}
     </button>
   ))
 }
@@ -209,7 +209,7 @@ function LastFrame({ m, names, set }: { m: Match; names: string[]; set: SetMatch
 }
 
 function Summary({ m, names, set }: { m: Match; names: string[]; set: SetMatch }) {
-  const p = matchPoints(m), b = bonusPoints(m), ph = phoenix(m), counted = m.stage !== 'friendly'
+  const p = matchPoints(m), b = bonusPoints(m), ph = phoenix(m), counted = isRanked(m)
   const pts = counted && (
     <table>
       <thead><tr><th>Punkty</th><th>Mecz</th><th>Bonusy</th><th>Do rankingu</th></tr></thead>

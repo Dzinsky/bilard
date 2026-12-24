@@ -41,7 +41,7 @@ export default function Nowy() {
   const [date, setDate] = useState(today)
   const [o, setO] = useState({
     game: '8-ball' as Game, raceGroup: RACE['8-ball'], raceKo: RACE['8-ball'],
-    limitMin: last?.limitMin ?? 45, tables: 4, thirdPlace: last?.thirdPlace ?? true,
+    limitMin: last?.limitMin ?? 45, tables: 4,
   })
   const [wanted, setWanted] = useState<'2' | '4' | null>(null) // wybór liczby grup, gdy jest możliwy
   const [groups, setGroups] = useState<Id[][] | null>(null)
@@ -61,7 +61,7 @@ export default function Nowy() {
   const per = (k: number) => [...new Set(sizes(k))].reverse().join('–')
   const values = [...new Set(sizes(gc))].map((x) => num(groupValue(x, gc, ADVANCE))).join(' lub ')
   const games = sizes(gc).reduce((a, x) => a + (x * (x - 1)) / 2, 0)
-  const koGames = gc * ADVANCE - 1 + Number(o.thirdPlace)
+  const koGames = gc * ADVANCE - 1
 
   const draw = () => { setPicked(null); setGroups(drawGroups(ids, gc)); scrollTo(0, 0) }
   const swap = (id: Id) => {
@@ -71,7 +71,7 @@ export default function Nowy() {
   }
   const create = () => {
     const t: Tournament = {
-      ...o, format: 'groups+ko', advance: ADVANCE, id: uid(), seasonId: d.activeSeason,
+      ...o, thirdPlace: false, format: 'groups+ko', advance: ADVANCE, id: uid(), seasonId: d.activeSeason,
       name: name.trim() || 'Turniej', date: date || today(), createdAt: Date.now(), groups: groups!,
     }
     location.replace('#/')
@@ -119,7 +119,6 @@ export default function Nowy() {
           <Stepper label="Drabinka: do ilu wygranych" value={o.raceKo} min={1} max={25} onChange={(v) => set({ raceKo: v })} />
           <Stepper label="Grupy: limit czasu" value={o.limitMin} min={0} max={180} step={5} format={(v) => (v ? `${v} min` : 'brak')} onChange={(v) => set({ limitMin: v })} />
           <Stepper label="Liczba stołów" value={o.tables} min={1} max={20} onChange={(v) => set({ tables: v })} />
-          <label className="check"><input type="checkbox" checked={o.thirdPlace} onChange={(e) => set({ thirdPlace: e.target.checked })} />Mecz o 3. miejsce</label>
         </section>
         <section>
           <h2>Nazwa i data</h2>

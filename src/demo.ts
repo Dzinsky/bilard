@@ -44,7 +44,7 @@ export function demo(d: Data): Data {
     const t: Tournament = {
       id: uid(), seasonId: d.activeSeason, name: `Turniej ${4 - week}`, createdAt: at,
       date: date.toLocaleDateString('sv'), game,
-      format: 'groups+ko', raceGroup: RACE[game], raceKo: RACE[game], limitMin: 45, tables: 4, advance: 2, thirdPlace: true, groups: week === 2 ? drawGroups(ids.slice(0, 12), 2, rnd) : drawGroups(ids, 4, rnd),
+      format: 'groups+ko', raceGroup: RACE[game], raceKo: RACE[game], limitMin: 45, tables: 4, advance: 2, thirdPlace: false, groups: week === 2 ? drawGroups(ids.slice(0, 12), 2, rnd) : drawGroups(ids, 4, rnd),
     }
     tournaments[t.id] = t
     let ms = playAll(groupMatches(t, d.settings), at, week ? Infinity : 13)

@@ -38,6 +38,11 @@ describe('grupy', () => {
       for (const x of g) { expect(x.length).toBeGreaterThanOrEqual(3); expect(x.length).toBeLessThanOrEqual(6) }
     }
   })
+  it('bez meczu o 3. miejsce: 7 meczów drabinki i dwa trzecie miejsca', () => {
+    const t = T({ thirdPlace: false, groups: L.drawGroups(ids(16), 4) }), ms = full(t)
+    expect(ms.filter((m) => m.stage !== 'group').length).toBe(7)
+    expect(L.placements(t, ms).slice(0, 5).map((p) => p.place)).toEqual([1, 2, 3, 3, 5])
+  })
   it('16 graczy: 24 mecze w grupach i 8 w drabince, bez wolnych losów', () => {
     const t = T({ groups: L.drawGroups(ids(16), 4) }), ms = full(t)
     expect(ms.filter((m) => m.stage === 'group').length).toBe(24)
@@ -400,7 +405,7 @@ describe('sezon', () => {
     expect(r10).toEqual([])
     const of = (r: L.RankRow[], id: string) => r.find((x) => x.id === id)?.points ?? 0
     for (const id of ids(8)) expect(of(all, id)).toBeCloseTo(of(r8, id) + of(r9, id))
-    expect(all.reduce((a, x) => a + x.points, 0)).toBeCloseTo(2 * (12 * 20 / 3 + 4 * 5))
+    expect(all.reduce((a, x) => a + x.points, 0)).toBeCloseTo(2 * (12 * 20 / 3 + 3 * 5)) // mecz o 3. miejsce się nie liczy
     expect(ms.filter((m) => m.stage === 'ko' || m.stage === 'third').every((m) => m.limitMin === 0)).toBe(true)
     expect(ms.filter((m) => m.stage === 'group').every((m) => m.limitMin === 45)).toBe(true)
   })
