@@ -241,7 +241,7 @@ function Summary({ m, names, set }: { m: Match; names: string[]; set: SetMatch }
               })} />
           )))}
           {phoenixPossible(m) && typeof m.winner === 'number' && (
-            <label className="check"><input type="checkbox" checked={!!m.extraPhoenix} onChange={(e) => { const on = e.target.checked; set((y) => ({ ...y, extraPhoenix: on })) }} />Feniks: {names[m.winner]}</label>
+            <label className="check"><input type="checkbox" checked={!!m.extraPhoenix} onChange={(e) => { const on = e.target.checked; set((y) => ({ ...y, extraPhoenix: on })) }} />Feniks: {names[m.winner]} (wygrana od 0:{m.raceTo - 1})</label>
           )}
         </div>
       )}

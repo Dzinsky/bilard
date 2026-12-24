@@ -88,13 +88,13 @@ export function matchPoints(m: Match): [number, number] {
 /** Czy znamy przebieg wszystkich partii (a nie tylko wynik wpisany ręcznie). */
 export const fullRecord = (m: Match) => m.frames.length === m.score[0] + m.score[1]
 
-/** Feniks z przebiegu partii: s przegrywał, rywalowi brakowało jednej partii, a s doszedł do końca pierwszy. */
+/** Feniks z przebiegu partii: s przegrywał do zera, rywalowi brakowało jednej partii (0:2 do 3, 0:3 do 4), a s wygrał. */
 function cameBack(m: Match, s: Side): boolean {
   if (m.score[s] < m.raceTo) return false
   const c: [number, number] = [...m.score]
   for (const f of m.frames) c[f.w]--
   for (const f of m.frames) {
-    if (c[1 - s] === m.raceTo - 1 && c[s] < c[1 - s]) return true
+    if (m.raceTo > 1 && c[1 - s] === m.raceTo - 1 && c[s] === 0) return true
     c[f.w]++
   }
   return false

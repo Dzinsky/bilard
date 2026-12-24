@@ -252,12 +252,13 @@ describe('bonusy', () => {
     expect(L.bonusPoints(play('9-ball', 4, [0, 0, 1, 0, 0], { 0: 'golden', 1: 'faule', 2: 'golden' }))).toEqual([2, 1])
     expect(L.bonusPoints(play('10-ball', 3, [0, 0, 0], { 0: 'kij', 1: 'faule' }))).toEqual([3, 0])
   })
-  it('feniks: rywalowi brakowało jednej partii, a przegrywający wygrał', () => {
+  it('feniks: tylko od stanu do zera, gdy rywalowi brakowało jednej partii', () => {
     expect(L.phoenix(play('8-ball', 3, [1, 1, 0, 0, 0]))).toBe(0)
-    expect(L.phoenix(play('8-ball', 3, [1, 0, 1, 0, 0]))).toBe(0) // z 1:2
+    expect(L.phoenix(play('8-ball', 3, [1, 0, 1, 0, 0]))).toBeNull() // z 1:2, nie do zera
     expect(L.phoenix(play('8-ball', 3, [0, 1, 0, 1, 0]))).toBeNull() // zwycięzca nie był o krok od porażki, przegrywając
     expect(L.phoenix(play('8-ball', 3, [0, 0, 1, 1, 0]))).toBeNull()
     expect(L.phoenix(play('9-ball', 4, [1, 1, 0, 0, 0, 0]))).toBeNull() // rywal miał tylko 2 z 4
+    expect(L.phoenix(play('9-ball', 4, [1, 1, 0, 1, 0, 0, 0]))).toBeNull() // z 1:3
     expect(L.phoenix(play('9-ball', 4, [0, 0, 0, 1, 1, 1, 1]))).toBe(1)
     expect(L.bonusPoints(play('9-ball', 4, [0, 0, 0, 1, 1, 1, 1]))).toEqual([0, 2])
   })
