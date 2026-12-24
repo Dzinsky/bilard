@@ -81,6 +81,7 @@ export function matchPoints(m: Match): [number, number] {
   if (m.winner === null || m.bye) return [0, 0]
   if (m.winner === 'draw') return [2.5, 2.5]
   const total = m.score[0] + m.score[1]
+  if (m.walkover && !total) return [0, 0] // zrezygnowali obaj
   const bonus = Math.max(...m.score) >= m.raceTo ? 2.5 : 1.25
   return ([0, 1] as Side[]).map((s) => (m.winner === s ? bonus : 0) + (total ? (2.5 * m.score[s]) / total : 0)) as [number, number]
 }
@@ -178,16 +179,20 @@ export function groupTable(ids: Id[], matches: Match[], shootouts: Id[][] = []):
   return { rows, ties }
 }
 
+export const isOut = (t: Tournament, id: Id | null) => !!id && !!t.withdrawn?.includes(id)
 const inGroup = (ms: Match[], g: number) => ms.filter((m) => m.stage === 'group' && m.group === g)
 export const standings = (t: Tournament, ms: Match[], g: number): Row[] => groupTable(t.groups[g], inGroup(ms, g), t.shootouts).rows
 
-/** Remisy w rozegranych grupach, które decydują o awansie albo o miejscu w drabince. */
+/** Remisy w rozegranych grupach, które decydują o awansie albo o miejscu w drabince. Kto zrezygnował, nie strzela. */
 export function pendingShootouts(t: Tournament, ms: Match[]): { group: number; ids: Id[] }[] {
   if (t.format !== 'groups+ko') return []
   return t.groups.flatMap((ids, group) => {
     const gm = inGroup(ms, group)
     if (gm.some((m) => m.winner === null)) return []
-    return groupTable(ids, gm, t.shootouts).ties.filter((x) => x.from < t.advance).map((x) => ({ group, ids: x.ids }))
+    const { rows, ties } = groupTable(ids, gm, t.shootouts), stays = (id: Id) => !isOut(t, id)
+    return ties
+      .filter((x) => x.ids.filter(stays).length > 1 && rows.slice(0, x.from).filter((y) => stays(y.id)).length < t.advance)
+      .map((x) => ({ group, ids: x.ids }))
   })
 }
 
@@ -202,7 +207,7 @@ export function seedOrder(size: number): number[] {
 
 /** Awansujący w kolejności rozstawienia: najpierw zwycięzcy grup, potem drudzy itd. */
 export function qualifiers(t: Tournament, matches: Match[]): { id: Id; group: number }[] {
-  const tables = t.groups.map((_, i) => standings(t, matches, i))
+  const tables = t.groups.map((_, i) => standings(t, matches, i).filter((x) => !isOut(t, x.id)))
   const per = (r: Row, v: number) => (r.played ? v / r.played : 0) // grupy mogą być nierówne
   const out: { id: Id; group: number }[] = []
   for (let place = 0; place < t.advance; place++)
@@ -250,9 +255,9 @@ export function placeInBracket(q: { id: Id; group: number }[]): (Id | null)[] {
 /** Pierwsza runda na krzyż: A1–B2, C1–D2 | B1–A2, D1–C2. Osoby z jednej grupy trafiają do różnych połówek. */
 export function koPositions(t: Tournament, matches: Match[]): (Id | null)[] {
   if (t.advance !== 2 || ![2, 4].includes(t.groups.length)) return placeInBracket(qualifiers(t, matches))
-  const top = t.groups.map((_, i) => standings(t, matches, i).map((r) => r.id))
+  const top = t.groups.map((_, i) => standings(t, matches, i).map((r) => r.id).filter((id) => !isOut(t, id)))
   const order = t.groups.length === 4 ? [0, 2, 1, 3] : [0, 1]
-  return order.flatMap((g) => [top[g][0], top[g ^ 1][1]])
+  return order.flatMap((g) => [top[g][0] ?? null, top[g ^ 1][1] ?? null])
 }
 
 export function bracketMatches(t: Tournament, positions: (Id | null)[], s: Settings, firstOrder: number): Match[] {
@@ -291,6 +296,38 @@ export function propagate(matches: Match[]): Match[] {
   const third = matches.find((m) => m.stage === 'third')
   if (third) set(third, [pick(at(last - 1, 0), true), pick(at(last - 1, 1), true)])
   return matches.map((m) => cur.get(m.id)!)
+}
+
+/** Rozstrzyga walkowerem mecze osób, które zrezygnowały, i prowadzi zwycięzców dalej. */
+export function settle(t: Tournament, matches: Match[], now: number): Match[] {
+  let ms = propagate(matches)
+  for (;;) {
+    const m = ms.find((x) => x.winner === null && x.players.every(Boolean) && x.players.some((p) => isOut(t, p)))
+    if (!m) return ms
+    const out = m.players.map((p) => isOut(t, p)), w = act.walkover(m, out[0] && !out[1] ? 1 : 0, now)
+    ms = propagate(ms.map((x) => (x === m ? { ...w, score: out[0] && out[1] ? [0, 0] : w.score, quit: m } : x)))
+  }
+}
+
+export const withdraw = (t: Tournament, ms: Match[], id: Id, now: number): { t: Tournament; ms: Match[] } => {
+  const next = { ...t, withdrawn: [...(t.withdrawn ?? []), id] }
+  return { t: next, ms: settle(next, ms, now) }
+}
+
+/** Cofa rezygnację. null, gdy na jej skutkach oparto już drabinkę albo kolejny mecz. */
+export function unwithdraw(t: Tournament, ms: Match[], id: Id, now: number): { t: Tournament; ms: Match[] } | null {
+  const hit = (m: Match) => !!m.quit && m.players.includes(id)
+  const hasKo = ms.some((m) => m.stage === 'ko')
+  if (hasKo && !ms.some((m) => m.stage !== 'group' && m.players.includes(id))) return null
+  if (ms.some((m) => hit(m) && dependents(m, ms).some((x) => m.stage === 'group' || x.startedAt !== null))) return null
+  const next = { ...t, withdrawn: (t.withdrawn ?? []).filter((x) => x !== id) }
+  return { t: next, ms: settle(next, ms.map((m) => (hit(m) ? m.quit! : m)), now) }
+}
+
+/** Kto jeszcze ma o co grać, więc może zrezygnować. */
+export function canWithdraw(t: Tournament, ms: Match[]): Id[] {
+  const ko = ms.filter((m) => m.stage === 'ko' || m.stage === 'third')
+  return t.groups.flat().filter((id) => !isOut(t, id) && (!ko.length || ko.some((m) => m.winner === null && m.players.includes(id))))
 }
 
 /** Mecze, do których trafiają gracze z tego meczu. */

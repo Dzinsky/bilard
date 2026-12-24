@@ -30,6 +30,7 @@ export interface Tournament {
   raceGroup: number
   raceKo: number
   limitMin: number // limit meczu w grupie, 0 = bez limitu; drabinka zawsze bez
+  withdrawn?: Id[] // zrezygnowali w trakcie
   shootouts?: Id[][] // rozegrane shoot-outy: kolejność graczy, od najlepszego
   tables: number
   advance: number // ilu wychodzi z grupy
@@ -77,6 +78,7 @@ export interface Match {
   winner: Result | null // null = mecz nieskończony
   walkover?: boolean
   bye?: boolean // wolny los
+  quit?: Match // walkower po rezygnacji: mecz sprzed niej, do cofnięcia
   shot: ShotClock
 }
 

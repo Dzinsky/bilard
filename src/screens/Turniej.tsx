@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { bracketMatches, groupLetter, homeTable, isLive, koPositions, nextUp, pendingShootouts, placements, pointsEarned, queue, roundName, standings, status } from '../logic'
-import { addMatches, removeMatches, removeTournament, saveShootout, tMatches, useData } from '../store'
+import { bracketMatches, canWithdraw, groupLetter, homeTable, isLive, isOut, koPositions, nextUp, pendingShootouts, placements, pointsEarned, queue, roundName, standings, status, unwithdraw, withdraw } from '../logic'
+import { addMatches, removeMatches, removeTournament, saveShootout, saveTournament, tMatches, useData } from '../store'
 import type { Id, Match, Tournament } from '../types'
-import { ConfirmButton, dateLabel, go, Header, MatchRow, nameOf, points, Tabs } from '../ui'
+import { ConfirmButton, dateLabel, plural, Sheet, go, Header, MatchRow, nameOf, points, Tabs } from '../ui'
 
 type Tab = 'mecze' | 'grupy' | 'drabinka' | 'wyniki'
 
@@ -49,17 +49,18 @@ export default function Turniej({ id, home = false }: { id: Id; home?: boolean }
 function Shootout({ t, group, ids }: { t: Tournament; group: number; ids: Id[] }) {
   const d = useData()
   const [order, setOrder] = useState<Id[]>([])
+  const stay = ids.filter((id) => !isOut(t, id))
   const pick = (id: Id) => {
-    const next = [...order, id], left = ids.filter((x) => !next.includes(x))
-    if (left.length === 1) saveShootout(t.id, ids, [...next, ...left])
+    const next = [...order, id], left = stay.filter((x) => !next.includes(x))
+    if (left.length === 1) saveShootout(t.id, ids, [...next, ...left, ...ids.filter((x) => isOut(t, x))])
     else setOrder(next)
   }
   return (
     <section className="verdict">
       <h2>Shoot-out w grupie {groupLetter(group)}</h2>
-      <p>Równe punkty i mecze bezpośrednie. {ids.length === 2 ? 'Kto wygrał shoot-out?' : `Wskaż kolejno, kto zajął ${order.length + 1}. miejsce w shoot-oucie.`}</p>
+      <p>Równe punkty i mecze bezpośrednie. {stay.length === 2 ? 'Kto wygrał shoot-out?' : `Wskaż kolejno, kto zajął ${order.length + 1}. miejsce w shoot-oucie.`}</p>
       <div className="row">
-        {ids.map((id) => {
+        {stay.map((id) => {
           const at = order.indexOf(id)
           return <button key={id} type="button" disabled={at >= 0} onClick={() => pick(id)}>{at >= 0 && `${at + 1}. `}{nameOf(d, id)}</button>
         })}
@@ -89,8 +90,49 @@ function Queue({ t, ms }: { t: Tournament; ms: Match[] }) {
       {done.length > 0 && <section><h2>Rozegrane</h2>{done.map((m) => <MatchRow key={m.id} d={d} m={m} all={ms} />)}</section>}
       <p className="tip left">{dateLabel(t.date)}{t.limitMin ? `, w grupach limit ${t.limitMin} min na mecz` : ''}</p>
       <a className="btn" href="#/szybki">Szybki mecz poza turniejem</a>
+      {status(t, ms) !== 'done' && <Withdraw t={t} ms={ms} />}
       <ConfirmButton label="Usuń turniej" question={`„${t.name}” i wszystkie jego mecze znikną, także z rankingu i statystyk. Tego nie da się cofnąć.`} action="Usuń turniej"
         onConfirm={() => { go(''); removeTournament(t.id) }} />
+    </>
+  )
+}
+
+function Withdraw({ t, ms }: { t: Tournament; ms: Match[] }) {
+  const d = useData()
+  const [open, setOpen] = useState(false)
+  const [who, setWho] = useState<Id | null>(null)
+  const [msg, setMsg] = useState('')
+  const close = () => { setOpen(false); setWho(null); setMsg('') }
+  const left = who ? ms.filter((m) => m.winner === null && m.players.includes(who)).length : 0
+  const ko = ms.some((m) => m.stage === 'ko')
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>Gracz rezygnuje</button>
+      {open && (
+        <Sheet title={who ? `Rezygnacja: ${nameOf(d, who)}` : 'Kto rezygnuje?'} onClose={close}>
+          {who ? (
+            <div className="stack">
+              <p>{left ? `${plural(left, 'nierozegrany mecz zmieni się', 'nierozegrane mecze zmienią się', 'nierozegranych meczów zmieni się')} w walkower dla rywali, także mecz w trakcie.` : 'Nie ma już meczów do rozegrania w tej części turnieju.'} Rozegrane mecze i punkty zostają.</p>
+              {!ko && t.format === 'groups+ko' && <p>Jeśli to miejsce dawałoby awans, do drabinki wejdzie następna osoba z grupy.</p>}
+              <button type="button" className="danger wide" onClick={() => { const x = withdraw(t, ms, who, Date.now()); saveTournament(x.t, x.ms); close() }}>Potwierdź rezygnację</button>
+              <button type="button" onClick={() => setWho(null)}>Wybierz kogoś innego</button>
+            </div>
+          ) : (
+            <div className="stack">
+              <div className="chips">{canWithdraw(t, ms).map((id) => <button key={id} type="button" onClick={() => setWho(id)}>{nameOf(d, id)}</button>)}</div>
+              {!!t.withdrawn?.length && <h3>Po rezygnacji</h3>}
+              {t.withdrawn?.map((id) => (
+                <p key={id} className="so"><span>{nameOf(d, id)}</span><button type="button" onClick={() => {
+                  const x = unwithdraw(t, ms, id, Date.now())
+                  if (x) { saveTournament(x.t, x.ms); setMsg('') }
+                  else setMsg('Tej rezygnacji nie można już cofnąć, bo opiera się na niej drabinka albo rozegrany mecz.')
+                }}>Cofnij</button></p>
+              ))}
+              {msg && <p className="warn" role="status">{msg}</p>}
+            </div>
+          )}
+        </Sheet>
+      )}
     </>
   )
 }
@@ -99,15 +141,17 @@ function Groups({ t, ms }: { t: Tournament; ms: Match[] }) {
   const d = useData()
   return t.groups.map((_, i) => {
     const gm = ms.filter((m) => m.stage === 'group' && m.group === i)
+    const table = standings(t, ms, i), inKo = ms.filter((m) => m.stage === 'ko' && m.round === 0).flatMap((m) => m.players)
+    const through = inKo.length ? inKo : table.map((x) => x.id).filter((id) => !isOut(t, id)).slice(0, t.advance)
     return (
       <section key={i}>
         <h2>Grupa {groupLetter(i)}{homeTable(t, i) && <small className="at">stół {homeTable(t, i)}</small>}</h2>
         <table>
           <thead><tr><th>Gracz</th><th><abbr title="Wygrane, remisy i przegrane">W–R–P</abbr></th><th>Partie</th><th>Punkty</th></tr></thead>
           <tbody>
-            {standings(t, ms, i).map((r, p) => (
-              <tr key={r.id} className={t.format === 'groups+ko' && p < t.advance ? 'in' : ''}>
-                <td><i>{p + 1}</i>{nameOf(d, r.id)}</td><td>{r.won}–{r.drawn}–{r.lost}</td><td>{r.ff}:{r.fa}</td><td><b>{points(r.pts)}</b></td>
+            {table.map((r, p) => (
+              <tr key={r.id} className={t.format === 'groups+ko' && through.includes(r.id) ? 'in' : ''}>
+                <td><i>{p + 1}</i>{nameOf(d, r.id)}{isOut(t, r.id) && <small> rezygnacja</small>}</td><td>{r.won}–{r.drawn}–{r.lost}</td><td>{r.ff}:{r.fa}</td><td><b>{points(r.pts)}</b></td>
               </tr>
             ))}
           </tbody>
@@ -127,7 +171,7 @@ function Bracket({ t, ms }: { t: Tournament; ms: Match[] }) {
   const ko = ms.filter((m) => m.stage === 'ko'), third = ms.find((m) => m.stage === 'third')
   if (!ko.length) return <p>Drabinka powstanie, gdy skończą się mecze w grupach. Awansuje po {t.advance} z każdej grupy.</p>
   const rounds = Math.max(...ko.map((m) => m.round)) + 1
-  const started = [...ko, ...(third ? [third] : [])].some((m) => m.startedAt !== null)
+  const started = [...ko, ...(third ? [third] : [])].some((m) => m.startedAt !== null && !m.quit)
   const cell = (m: Match) => (
     <a className={`tie ${isLive(m) ? 'live' : ''}`} href={m.bye ? undefined : `#/m/${m.id}`} key={m.id}>
       {[0, 1].map((s) => (

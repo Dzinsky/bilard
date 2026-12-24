@@ -76,7 +76,9 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; width: 45%; 
 td i { display: inline-block; font-style: normal; width: 28px; color: var(--mute) }
 tr.in td i { color: var(--yellow); font-weight: 600 }
 .rank td b { font: 600 22px/1 var(--cond) }
-.rank tbody tr:first-child a { color: var(--yellow); font-weight: 600 }
+.rank .in a { font-weight: 600 }
+.rank .in td b { color: var(--yellow) }
+.masters tr:nth-child(8):not(:last-child) td { border-bottom: 3px solid var(--yellow) }
 
 .facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px 20px }
 .facts dt { color: var(--mute); font-size: 15px }

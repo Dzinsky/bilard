@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { propagate, uid } from './logic'
+import { settle, uid } from './logic'
 import type { Data, Id, Match, Tournament } from './types'
 
 const KEY = 'bilard'
@@ -68,7 +68,7 @@ export function updateMatch(id: Id, fn: (m: Match) => Match) {
     const next = fn(d.matches[id])
     const matches = { ...d.matches, [id]: next }
     if (next.stage !== 'ko') return { matches }
-    return { matches: { ...matches, ...index(propagate(tMatches({ ...d, matches }, next.tournamentId!))) } }
+    return { matches: { ...matches, ...index(settle(d.tournaments[next.tournamentId!], tMatches({ ...d, matches }, next.tournamentId!), Date.now())) } }
   })
 }
 export const addMatches = (ms: Match[]) => update((d) => ({ matches: { ...d.matches, ...index(ms) } }))

@@ -158,7 +158,7 @@ function Board({ m }: { m: Match }) {
 
       {menu && (
         <Sheet title="Ustawienia meczu" onClose={() => setMenu(false)}>
-          {done && locked ? (
+          {m.quit ? <p>To walkower po rezygnacji z turnieju. Możesz ją cofnąć na liście meczów, pod przyciskiem „Gracz rezygnuje”.</p> : done && locked ? (
             <p>{m.stage === 'group'
               ? 'Drabinka jest już ułożona na podstawie tego wyniku. Żeby go poprawić, najpierw cofnij drabinkę w zakładce Drabinka.'
               : 'Zwycięzca zaczął już kolejny mecz, więc tego wyniku nie można zmienić.'}</p>

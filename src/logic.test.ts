@@ -241,6 +241,62 @@ describe('mecz', () => {
   })
 })
 
+describe('rezygnacja', () => {
+  const low = (m: Match) => (m.players[0]! < m.players[1]! ? 0 : 1) as Side
+  const t = T({ groups: ['a', 'b', 'c', 'd'].map((g) => [1, 2, 3, 4].map((i) => g + i)) })
+  const quits = (ms: Match[]) => ms.filter((m) => m.quit)
+  it('w grupie: rozegrane mecze zostają, reszta to walkowery, a do drabinki wchodzi następny', () => {
+    let n = 0
+    const start = L.groupMatches(t, S).map((m) => (m.players.includes('a1') && n++ === 0 ? win(m, low(m)) : m))
+    const x = L.withdraw(t, start, 'a1', 5)
+    expect(quits(x.ms).length).toBe(2)
+    expect(quits(x.ms).every((m) => L.loserOf(m) === 'a1' && m.walkover && L.matchPoints(m).includes(5))).toBe(true)
+    const done = playAll(x.ms, low)
+    expect(L.koPositions(x.t, done).slice(0, 6)).toEqual(['a2', 'b2', 'c1', 'd2', 'b1', 'a3'])
+    const back = L.unwithdraw(x.t, x.ms, 'a1', 6)!
+    expect(back.t.withdrawn).toEqual([])
+    expect(back.ms).toEqual(start)
+  })
+  it('w drabince: rywal przechodzi dalej, także gdy pozna się go później', () => {
+    const g = playAll(L.groupMatches(t, S), low)
+    let ms = [...g, ...L.bracketMatches(t, L.koPositions(t, g), S, g.length)]
+    const qf = ms.find((m) => m.stage === 'ko' && m.players.includes('a1'))!
+    ms = L.propagate(ms.map((m) => (m === qf ? win(m, 0) : m))) // a1 czeka na rywala w półfinale
+    const x = L.withdraw(t, ms, 'a1', 5)
+    expect(quits(x.ms).length).toBe(0)
+    const c = x.ms.find((m) => m.stage === 'ko' && m.players.includes('c1'))!
+    const y = L.settle(x.t, x.ms.map((m) => (m === c ? win(m, 0) : m)), 6)
+    const final = y.find((m) => m.stage === 'ko' && m.round === 2)!
+    expect(final.players[0]).toBe('c1')
+    // przegrany półfinału, który zrezygnował, oddaje też mecz o 3. miejsce
+    let z = y
+    while (L.status(x.t, z) !== 'done') { const m = z.find((q) => q.winner === null && q.players.every(Boolean))!; z = L.settle(x.t, z.map((q) => (q === m ? win(q, 0) : q)), 7) }
+    expect(L.placements(x.t, z).find((p) => p.id === 'a1')!.place).toBe(4)
+    expect(L.unwithdraw(x.t, z, 'a1', 8)).toBeNull()
+  })
+  it('każdy może zrezygnować w każdej chwili, a turniej da się dokończyć', () => {
+    for (let k = 0; k < 40; k++) {
+      let x = { t, ms: L.groupMatches(t, S) }, i = 0
+      while (L.status(x.t, x.ms) !== 'done') {
+        expect(i++).toBeLessThan(200)
+        const can = L.canWithdraw(x.t, x.ms)
+        if ((i * 7 + k) % 23 === 0 && (x.t.withdrawn ?? []).length < 4) x = L.withdraw(x.t, x.ms, can[(i + k) % can.length], i)
+        if (L.status(x.t, x.ms) === 'draw') { x.ms = [...x.ms, ...L.bracketMatches(x.t, L.koPositions(x.t, x.ms), S, x.ms.length)]; continue }
+        const m = x.ms.find((q) => q.winner === null && q.players.every(Boolean))
+        if (m) x.ms = L.settle(x.t, x.ms.map((q) => (q === m ? win(q, ((i + k) % 2) as Side) : q)), i)
+      }
+      expect(L.placements(x.t, x.ms).map((p) => p.id).sort()).toEqual(t.groups.flat().sort())
+    }
+  })
+  it('remis z osobą, która zrezygnowała, nie wymaga shoot-outu', () => {
+    const u = T({ groups: [['a', 'b', 'c']], withdrawn: ['a'] })
+    const mk = (a: string, b: string, s: [number, number]) => L.act.manual(L.newMatch({ seasonId: 's', game: '8-ball', raceTo: 3, limitMin: 0, stage: 'group', players: [a, b] }, S), s, 1)
+    const ms = [mk('a', 'b', [1, 1]), mk('a', 'c', [3, 0]), mk('b', 'c', [3, 0])]
+    expect(L.pendingShootouts(u, ms)).toEqual([])
+    expect(L.pendingShootouts({ ...u, withdrawn: [] }, ms).length).toBe(1)
+  })
+})
+
 describe('bonusy', () => {
   const play = (game: Match['game'], raceTo: number, ws: Side[], tags: Record<number, 'kij' | 'golden' | 'faule'> = {}) => {
     let m = L.act.start(L.newMatch({ seasonId: 's', game, raceTo, limitMin: 0, stage: 'group', players: ['a', 'b'] }, S), 0, 1)

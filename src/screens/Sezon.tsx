@@ -5,6 +5,8 @@ import { GAMES, type Game, type Id, type Match } from '../types'
 import { dateLabel, Header, MatchRow, minutes, nameOf, pct, points, signed, Tabs } from '../ui'
 import { Card } from './Start'
 
+const PODIUM = 3 // puchary w każdej odmianie
+const MASTERS = 8 // awans do finału sezonu z rankingu wspólnego
 const finished = (ms: Match[]) => ms.filter((m) => m.winner !== null && !m.bye).sort((a, b) => b.endedAt! - a.endedAt!)
 
 export default function Sezon() {
@@ -37,12 +39,15 @@ export default function Sezon() {
       <main>
         {tab === 'ranking' && <Tabs label="Który ranking" value={game} options={[['', 'Wspólny'], ...GAMES.map((g): [Game, string] => [g, g])]} onChange={setGame} />}
         {tab === 'ranking' && (rank.length ? (
-          <table className="rank">
+          <>
+          <p className="tip left">{game ? `Na koniec sezonu puchary za miejsca 1–${PODIUM}.` : `Pierwsza ósemka gra na koniec sezonu w Masters.`}</p>
+          <table className={`rank ${game ? '' : 'masters'}`}>
             <thead><tr><th>Gracz</th><th><abbr title="Rozegrane turnieje">T</abbr></th><th><abbr title="Wygrane turnieje">1.</abbr></th><th>Podia</th><th>Bonus</th><th>Punkty</th></tr></thead>
             <tbody>{rank.map((r, i) => (
-              <tr key={r.id}><td><i>{i + 1}</i><a href={`#/gracz/${r.id}`}>{nameOf(d, r.id)}</a></td><td>{r.tournaments}</td><td>{r.titles}</td><td>{r.podiums}</td><td>{r.bonus || '–'}</td><td><b>{points(r.points)}</b></td></tr>
+              <tr key={r.id} className={i < (game ? PODIUM : MASTERS) ? 'in' : ''}><td><i>{i + 1}</i><a href={`#/gracz/${r.id}`}>{nameOf(d, r.id)}</a></td><td>{r.tournaments}</td><td>{r.titles}</td><td>{r.podiums}</td><td>{r.bonus || '–'}</td><td><b>{points(r.points)}</b></td></tr>
             ))}</tbody>
           </table>
+          </>
         ) : <p>{game ? `W tym sezonie nie było jeszcze turnieju w ${game}.` : 'Ranking pojawi się po pierwszym meczu turniejowym.'}</p>)}
 
         {tab === 'turnieje' && (ts.length ? <section>{ts.map((t) => <Card key={t.id} t={t} />)}</section> : <p>W tym sezonie nie było jeszcze turnieju.</p>)}

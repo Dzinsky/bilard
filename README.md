@@ -25,4 +25,6 @@ Domyślnie: 4 stoły, 8- i 10-ball do 3, 9-ball do 4. Z grupy wychodzą 2 osoby,
 Każda grupa gra na swoim stole (A na 1, B na 2…). Gdy skończy, jej stół dostaje grupa z największą liczbą meczów.
 Bonusy liczą się tylko do rankingów (`BONUSES` w `src/types.ts`): 8-ball: z kija +2; 9-ball: golden break +1, na 3 faule +1; 10-ball: z kija +2, na faule +1; feniks +2.
 Feniks (wygrana od stanu do zera, gdy rywalowi brakowało jednej partii: 0:2 do 3, 0:3 do 4) rozpoznaje się sam z przebiegu meczu.
+Rezygnacja: rozegrane mecze zostają, reszta to walkowery; przed drabinką miejsce zajmuje następna osoba z grupy.
+Sezon: puchary za miejsca 1–3 w każdej odmianie, a pierwsza ósemka rankingu wspólnego gra w Masters.
 O kolejności w grupie decydują: punkty, mecz bezpośredni, shoot-out.
