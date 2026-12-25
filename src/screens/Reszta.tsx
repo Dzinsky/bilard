@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { playerStats, uid } from '../logic'
 import { addPast, parsePast } from '../past'
-import { cloud } from '../sync'
+import { canEdit, cloud } from '../sync'
 import { CloudSection, download } from './Baza'
 import { addPlayer, getData, parse, setSound, update, useData } from '../store'
 import { BONUSES, GAMES, PHOENIX, type Player, type Settings } from '../types'
@@ -10,6 +10,7 @@ import { ConfirmButton, Header, plural, Sheet, Stepper, Tabs } from '../ui'
 export function Gracze() {
   const d = useData()
   const [name, setName] = useState('')
+  const names = name.split(/[,;\n]/).map((x) => x.trim().slice(0, 30)).filter(Boolean)
   const [edit, setEdit] = useState<Player | null>(null)
   const stats = playerStats(Object.values(d.matches), Object.values(d.seasons).flatMap((s) => s.past ?? []))
   const list = Object.values(d.players).sort((a, b) => Number(!!a.archived) - Number(!!b.archived) || a.name.localeCompare(b.name, 'pl'))
@@ -20,10 +21,11 @@ export function Gracze() {
     <>
       <Header title="Gracze" />
       <main>
-        <form className="add" onSubmit={(e) => { e.preventDefault(); if (addPlayer(name)) setName('') }}>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nowy gracz" aria-label="Imię nowego gracza" maxLength={30} enterKeyHint="done" />
-          <button type="submit" className="primary" disabled={!name.trim()}>Dodaj</button>
+        <form className="add" onSubmit={(e) => { e.preventDefault(); if (names.length && names.map(addPlayer).every(Boolean) && canEdit()) setName('') }}>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nowy gracz" aria-label="Imię nowego gracza" maxLength={1000} enterKeyHint="done" />
+          <button type="submit" className="primary" disabled={!names.length}>{names.length > 1 ? `Dodaj ${names.length}` : 'Dodaj'}</button>
         </form>
+        <p className="tip left">Kilka osób naraz: wpisz lub wklej imiona oddzielone przecinkami.</p>
         {!list.length && <p>Dodaj graczy tutaj albo przy tworzeniu turnieju.</p>}
         <ul className="list">{list.map((p) => {
           const s = stats.get(p.id)
