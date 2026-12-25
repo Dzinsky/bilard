@@ -95,6 +95,14 @@ end $$;
 revoke all on function public.zapisz(text, jsonb) from public;
 grant execute on function public.zapisz(text, jsonb) to anon, authenticated;
 
+-- To samo co zapisz(), ale kod klubu przychodzi w nagłówku x-klub-key (dla narzędzi, które same nie znają kodu).
+create or replace function public.zapisz_naglowek(rows jsonb) returns jsonb
+language sql set search_path = '' as $$
+  select public.zapisz(current_setting('request.headers', true)::json->>'x-klub-key', rows)
+$$;
+revoke all on function public.zapisz_naglowek(jsonb) from public;
+grant execute on function public.zapisz_naglowek(jsonb) to anon;
+
 -- Ustawia albo zmienia kod klubu. Działa tylko w SQL Editor.
 create or replace function klub.ustaw_kod(kod text) returns text
 language plpgsql set search_path = '' as $$
