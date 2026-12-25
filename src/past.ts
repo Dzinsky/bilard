@@ -13,6 +13,16 @@ export function parsePast(json: string): PastFile | null {
   } catch { return null }
 }
 
+/** Plik z samą listą graczy: {typ: 'bilard-gracze', players: [imiona]}. */
+export function parseNames(json: string): string[] | null {
+  try {
+    const f = JSON.parse(json) as { typ: string; players: unknown[] }
+    if (f?.typ !== 'bilard-gracze' || !Array.isArray(f.players)) return null
+    const names = f.players.flatMap((x) => (typeof x === 'string' && x.trim() ? [x.trim().slice(0, 30)] : []))
+    return names.length ? names : null
+  } catch { return null }
+}
+
 /** Dokłada sezon do danych. Graczy łączy po imieniu; ponowne wczytanie podmienia tylko ten sezon. */
 export function addPast(d: Data, f: PastFile): Pick<Data, 'players' | 'seasons'> {
   const players = { ...d.players }, low = (s: string) => s.trim().toLocaleLowerCase('pl')

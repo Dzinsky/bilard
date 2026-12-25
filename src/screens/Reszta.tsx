@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { playerStats, uid } from '../logic'
-import { addPast, parsePast } from '../past'
+import { addPast, parseNames, parsePast } from '../past'
 import { canEdit, cloud } from '../sync'
 import { CloudSection, download } from './Baza'
 import { addPlayer, getData, parse, setSound, update, useData } from '../store'
@@ -60,6 +60,14 @@ export function Ustawienia() {
   const set = (s: Partial<Settings>) => update((x) => ({ settings: { ...x.settings, ...s } }))
   const s = d.settings
   const file = (f: File) => f.text().then((txt) => {
+    const names = parseNames(txt)
+    if (names) {
+      const before = Object.keys(getData().players).length
+      if (!canEdit()) { update(() => ({})); return setMsg('Najpierw podaj kod klubu, potem wczytaj plik jeszcze raz.') }
+      names.forEach(addPlayer)
+      const n = Object.keys(getData().players).length - before
+      return setMsg(n ? `Dodano: ${plural(n, 'gracz', 'gracze', 'graczy')}. Są w zakładce Gracze.` : 'Wszyscy z tego pliku są już na liście.')
+    }
     const past = parsePast(txt)
     if (past) return setMsg(update((d) => addPast(d, past)) ? `Dodano „${past.name}”. Wybierz go w zakładce Sezon, w prawym górnym rogu.` : 'Najpierw podaj kod klubu, potem wczytaj plik jeszcze raz.')
     const x = parse(txt)

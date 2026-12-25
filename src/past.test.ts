@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { playerStats, ranking } from './logic'
-import { addPast, parsePast } from './past'
+import { addPast, parseNames, parsePast } from './past'
 import type { Data } from './types'
 
 const row = (name: string, game: string, points: number, x = {}) => ({ name, game, points, won: 2, drawn: 1, lost: 1, ff: 7, fa: 5, kij: 0, phoenix: 0, golden: 0, faule: 0, cups: 1, finals: 0, titles: 0, ...x })
@@ -19,4 +19,10 @@ it('sezon z samych sum: rankingi, statystyki, ponowne wczytanie', () => {
   expect({ ...d, ...addPast(d, f) }).toEqual(d)
   expect(parsePast('{"v":1}')).toBeNull()
   expect(parsePast(JSON.stringify({ ...file, rows: [{ name: 'A', game: '8-ball' }] }))).toBeNull()
+})
+
+it('plik z samymi graczami', () => {
+  expect(parseNames(JSON.stringify({ typ: 'bilard-gracze', players: [' Ala ', '', 5, 'Ola'] }))).toEqual(['Ala', 'Ola'])
+  expect(parseNames(JSON.stringify(file))).toBeNull()
+  expect(parseNames('x')).toBeNull()
 })
