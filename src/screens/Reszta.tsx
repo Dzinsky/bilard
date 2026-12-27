@@ -126,6 +126,10 @@ export function Ustawienia() {
           <ConfirmButton label="Usuń wszystkie dane" question={`Znikną wszyscy gracze, turnieje i mecze${cloud ? ', u wszystkich w klubie' : ''}. Ustawienia zostaną. Tego nie da się cofnąć.`} action="Usuń wszystko"
             onConfirm={() => { if (update((x) => ({ players: {}, tournaments: {}, matches: {}, seasons: Object.fromEntries(Object.entries(x.seasons).filter(([id, s]) => !s.past || id === x.activeSeason).map(([id, { past: _, ...s }]) => [id, s])) }))) setMsg('Dane usunięte.') }} />
         </section>
+        {canEdit() && <section>
+          <h2>Inne</h2>
+          <a className="btn" href="./mafia/">Przełącz na mafię</a>
+        </section>}
       </main>
     </>
   )
