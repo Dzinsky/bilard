@@ -27,7 +27,7 @@ function deck(n) {
   for (let k = MAX; k >= n; k--) for (const r in STEPS[k]) d[r] += STEPS[k][r]
   return d
 }
-const TIMES = { obrady: 300, duchy: 120, obrona: 15 }
+const TIMES = { obrady: 300, duchy: 60, obrona: 15 }
 const tm = (k) => (S.times && S.times[k]) || TIMES[k]
 const mafiaCount = (d) => d.Don + d.Mafioso + d['Kochanek z mafii']
 
@@ -91,7 +91,7 @@ function nightSteps() {
     if (d.Bracia) s.push('bracia')
     s.push('asystent', 'mafia-kto', 'mafia-don')
   }
-  s.push('mafia-cel', 'ksiadz', 'zaswiaty', 'karty', 'medium')
+  s.push('mafia-cel', 'ksiadz', 'karty', 'zaswiaty', 'medium')
   if (g.night === 1) s.push('lekarz-kto')
   s.push('lekarz', 'detektyw')
   return s
@@ -143,19 +143,22 @@ function step(id) {
       if (first) return { title: 'Ksiądz', need: 1, html: read('Budzi się Ksiądz. Podnieś rękę.<br>Ksiądz zasypia.') + note('Zaznacz, kto jest Księdzem. Duchów jeszcze nie ma, więc karty nie daje.') + tiles(all, [...taken(), ...(g.lovers || [])]), go: () => { P(sel[0]).role = 'Ksiądz' } }
       return ghostPick('ksiadz', 'Ksiądz', 'Budzi się Ksiądz. Wskaż ducha, który dostanie kartę.<br>Ksiądz zasypia.', 'Wskazany duch dobiera kartę mocy.')
     },
-    zaswiaty: () => {
-      const t = read('Budzą się zaświaty. Duchy, rozmawiajcie na migi.')
-      if (!gh.length) return { title: 'Zaświaty', need: 0, html: t + fake('Nie ma żadnego ducha. Odczekaj chwilę i czytaj dalej.'), go() {} }
-      return { title: 'Zaświaty', need: 0, html: t + clock(tm('duchy')) + note(`<b>Duchy:</b> ${esc(names(gh))}`), go() {} }
-    },
     karty: () => {
-      const t = read('Duchy, kto chce zagrać kartę?<br>A teraz wskażcie jedną żywą osobę, którą nawiedzacie.<br>Zaświaty zasypiają.')
+      const t = read('Budzą się zaświaty. Duchy, kto chce zagrać kartę?')
       if (!gh.length) return { title: 'Karty duchów', need: 0, html: t + fake('Nie ma żadnego ducha. Odczekaj chwilę i czytaj dalej.'), go() {} }
       return {
-        title: 'Karty duchów', need: 1, skip: 'Brak zgody',
-        html: t + `<button class="big alt" data-a="cards">Zagraj kartę</button><button class="big alt" data-a="maf">Sprawdź mafię</button>` +
-          (g.n.played.length ? note(`<b>Zagrane tej nocy:</b> ${g.n.played.join(', ')}`) : '') +
-          '<h2>Kogo nawiedzają duchy?</h2>' + note('Liczy się większość. Ta osoba jutro nie mówi.') + tiles(live, lastOff('duchy', live)),
+        title: 'Karty duchów', need: 0,
+        html: t + '<button class="big alt" data-a="cards">Zagraj kartę</button><button class="big alt" data-a="maf">Sprawdź mafię</button>' +
+          (g.n.played.length ? note(`<b>Zagrane tej nocy:</b> ${g.n.played.join(', ')}`) : '') + note(`<b>Duchy:</b> ${esc(names(gh))}`),
+        go() {},
+      }
+    },
+    zaswiaty: () => {
+      const t = read('Duchy, rozmawiajcie na migi.'), t2 = read('Koniec rozmów. Wskażcie jedną żywą osobę, którą nawiedzacie.<br>Zaświaty zasypiają.')
+      if (!gh.length) return { title: 'Zaświaty', need: 0, html: t + t2 + fake('Nie ma żadnego ducha. Odczekaj chwilę i czytaj dalej.'), go() {} }
+      return {
+        title: 'Zaświaty', need: 1, skip: 'Brak zgody',
+        html: t + clock(tm('duchy')) + t2 + note('Liczy się większość. Ta osoba jutro nie mówi.') + tiles(live, lastOff('duchy', live)),
         go: () => { g.n.haunt = sel[0] ?? null; g.last.duchy = sel[0] ?? null },
       }
     },
