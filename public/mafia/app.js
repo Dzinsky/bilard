@@ -27,7 +27,7 @@ function deck(n) {
   for (let k = MAX; k >= n; k--) for (const r in STEPS[k]) d[r] += STEPS[k][r]
   return d
 }
-const TIMES = { obrady: 300, duchy: 60, obrona: 15 }
+const TIMES = { obrady: 180, duchy: 60, obrona: 15 }
 const tm = (k) => (S.times && S.times[k]) || TIMES[k]
 const mafiaCount = (d) => d.Don + d.Mafioso + d['Kochanek z mafii']
 
