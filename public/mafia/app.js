@@ -218,7 +218,7 @@ function cardView(c) {
     Ułaskawienie: () => flag('Jeśli miasto wyrzuci jutro kogoś ze swoich, ta osoba przeżyje. Aplikacja o tym przypomni.', () => { g.n.pardon = true }),
     Tarcza: () => one('Kto dostaje tarczę? Przeżyje najbliższą śmierć.', () => { P(sel[0]).shield = true }),
     'Zapraszamy na naszą stronę': () => one('Kto ginie tej nocy? Lekarz przed tym nie chroni.', () => { g.n.kills.push(sel[0]) }),
-    'Ostatnie słowo': () => one('Który duch zagrał kartę? Jutro w dzień może mówić na głos przez 10 sekund.', () => { g.n.word.push(sel[0]) }, gh),
+    'Ostatnie słowo': () => one('Który duch zagrał kartę? Jutro w dzień może mówić na głos przez 15 sekund.', () => { g.n.word.push(sel[0]) }, gh),
     Wizja: () => ({ need: 0, html: QUIET + note('Duch wskazuje żywą osobę. Dotknij jej, niech otworzy oczy. Duch przekazuje jej coś na migi.') + clock(20) }),
     'Wracasz do gry': () => one('Który duch wraca? Rano ożyje jako zwykły mieszkaniec. Zagraną kartę odłóż, nie wtasowuj jej z powrotem.', () => { g.n.returns.push(sel[0]) }, gh.filter((p) => !g.n.returns.includes(p.id))),
   }
@@ -268,6 +268,12 @@ function startNight() {
   const g = G()
   g.night++; g.i = 0; g.n = newNight(); g.eff = null
   S.screen = 'noc'
+}
+// Losuje, kto zaczyna głosowanie: ktoś żywy, kogo nie obejmuje Klątwa.
+function startVote() {
+  const g = G(), l = alive().filter((p) => !g.eff.curse.includes(p.id))
+  g.first = l.length ? l[Math.floor(Math.random() * l.length)].id : null
+  S.screen = 'glos'
 }
 function winner() {
   const m = mafia().length, c = alive().length - m
@@ -368,7 +374,7 @@ function screen() {
         bar: [['nextDef', last ? 'Głosowanie' : `Następna osoba: ${esc(N(g.accused[g.d + 1]))}`]],
       }
     },
-    slowo: () => ({ title: `Dzień ${g.night}`, html: `<h1>Ostatnie słowo: ${esc(N(g.word))}</h1>` + read(`Cisza! ${esc(N(g.word))} przemawia zza grobu. Ma dziesięć sekund.`) + clock(10), bar: [['wordDone', 'Wróć do dnia']] }),
+    slowo: () => ({ title: `Dzień ${g.night}`, html: `<h1>Ostatnie słowo: ${esc(N(g.word))}</h1>` + read(`Cisza! ${esc(N(g.word))} przemawia zza grobu. Ma piętnaście sekund.`) + clock(15), bar: [['wordDone', 'Wróć do dnia']] }),
     strzal: () => ({
       title: 'Strzał',
       html: '<h1>Kto strzela?</h1>' + note(sel.length ? `Strzela <b>${esc(N(sel[0]))}</b>. ${sel.length > 1 ? `Cel: <b>${esc(N(sel[1]))}</b>.` : 'Teraz stuknij cel.'}` : 'Stuknij osobę, która strzela, a potem jej cel. Strzelać może też ktoś, kto tylko udaje Rewolwerowca.') + tiles(alive(), [], (p) => p.id === sel[0] ? 'strzela' : p.id === sel[1] ? 'cel' : ''),
@@ -376,7 +382,7 @@ function screen() {
     }),
     glos: () => {
       const list = g.accused.length ? g.accused.map(P).filter((p) => p.alive) : alive()
-      return { title: `Dzień ${g.night}`, html: '<h1>Głosowanie</h1>' + read('Głosujemy po kolei. Nikt nie rozmawia, tylko oddaje głos.') + effects(true) + '<h2>Kogo wyrzuca miasto?</h2>' + tiles(list), bar: sel.length ? [['voteDone', 'Wyrzuć']] : [['voteDone', 'Nikogo', false, 'alt']] }
+      return { title: `Dzień ${g.night}`, html: '<h1>Głosowanie</h1>' + read(`Głosujemy po kolei. Nikt nie rozmawia, tylko oddaje głos.${g.first ? `<br>Zaczyna ${esc(N(g.first))}, potem dalej w prawo.` : ''}`) + effects(true) + '<h2>Kogo wyrzuca miasto?</h2>' + tiles(list), bar: sel.length ? [['voteDone', 'Wyrzuć']] : [['voteDone', 'Nikogo', false, 'alt']] }
     },
     koniec: () => ({ title: 'Koniec gry', html: `<h1>${winner() || 'Koniec gry'}</h1>` + who(), bar: [['home', 'Na początek']] }),
   }
@@ -502,8 +508,8 @@ const A = {
   }),
   accuse: () => move(() => { S.screen = 'oskarzeni' }),
   defend: () => move(() => { G().accused = [...sel]; G().d = 0; S.screen = 'obrona' }),
-  nextDef: () => move(() => { const g = G(); if (g.d < g.accused.length - 1) g.d++; else S.screen = 'glos' }),
-  vote: () => move(() => { G().accused = []; S.screen = 'glos' }),
+  nextDef: () => move(() => { const g = G(); if (g.d < g.accused.length - 1) g.d++; else startVote() }),
+  vote: () => move(() => { G().accused = []; startVote() }),
   maf: () => { view = 'maf'; render() },
   times: () => { view = 'times'; render() },
   time1: (v) => { const [k, d] = v.split(':'), min = k === 'obrona' ? 5 : 30; S.times = { ...TIMES, ...S.times }; S.times[k] = Math.max(min, S.times[k] + +d); render(false) },
